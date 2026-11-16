@@ -1,0 +1,32 @@
+using StudentProjectManagement.Domain.Enums;
+
+namespace StudentProjectManagement.Application.Topics.DTOs;
+
+public sealed class TopicDto
+{
+    public Guid Id { get; init; }
+
+    public string Title { get; init; } = string.Empty;
+
+    public string Description { get; init; } = string.Empty;
+
+    public string Major { get; init; } = string.Empty;
+
+    public string Domain { get; init; } = string.Empty;
+
+    public int MaxSlots { get; init; }
+
+    public int CurrentSlots { get; init; }
+
+    public int RemainingSlots => Math.Max(0, MaxSlots - CurrentSlots);
+
+    public TopicStatus Status { get; init; }
+
+    public Guid SupervisorId { get; init; }
+
+    public string SupervisorName { get; init; } = string.Empty;
+
+    public DateTimeOffset CreatedAt { get; init; }
+
+    public DateTimeOffset? UpdatedAt { get; init; }
+}
