@@ -513,3 +513,19 @@ Base Project được xem là sẵn sàng để nhóm phát triển tiếp khi c
 ---
 
 **Tech Lead ownership:** Thành viên 1 quản lý `main`, `dev`, package versions, migration integration, API response contract, authentication contract và review các Pull Request trước khi merge.
+
+## Module FR-04 — Quản lý tiến độ (Milestones & Submissions)
+
+Quy tắc nghiệp vụ:
+
+- **Deadline:** không cho phép nộp hoặc nộp lại sau `Deadline` của milestone (HTTP 400).
+- **Hình thức nộp:** chỉ nhận đường dẫn URL `http/https` (Google Drive, GitHub, ...); không upload file.
+- **Điều kiện nộp:** chỉ sinh viên có registration `Approved` trong đề tài mới được nộp cho milestone của đề tài đó.
+- **Xác nhận:** giảng viên hướng dẫn (hoặc Admin) đặt trạng thái `Approved` / `Rejected` (bắt buộc `ReviewNotes` khi từ chối).
+- **State machine bài nộp:** `Pending → Approved | Rejected`; `Rejected → Pending` khi nộp lại trước deadline; bài `Approved` bị khóa.
+- Mỗi đề tài có tối đa một milestone cho mỗi loại (Proposal, Midterm, Final); mỗi sinh viên có một bài nộp cho mỗi milestone.
+
+Endpoints (`/api/v1`): `GET|POST /milestones`, `GET|PUT|DELETE /milestones/{id}`, `GET /milestones/progress?topicId=`,
+`POST|GET /submissions`, `GET /submissions/{id}`, `PUT /submissions/{id}/review`. Ví dụ request nằm trong `StudentProjectManagement.API.http`.
+
+> Sau khi pull code, tạo migration: `dotnet ef migrations add AddMilestoneModule -p src/StudentProjectManagement.Infrastructure -s src/StudentProjectManagement.API`

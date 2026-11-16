@@ -3,8 +3,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using StudentProjectManagement.Application.Auth.Interfaces;
 using StudentProjectManagement.Application.Common.Interfaces;
+using StudentProjectManagement.Application.Milestones.Interfaces;
 using StudentProjectManagement.Application.Topics.Interfaces;
 using StudentProjectManagement.Infrastructure.Identity;
+using StudentProjectManagement.Infrastructure.Milestones;
 using StudentProjectManagement.Infrastructure.Options;
 using StudentProjectManagement.Infrastructure.Persistence;
 using StudentProjectManagement.Infrastructure.Topics;
@@ -34,6 +36,9 @@ public static class DependencyInjection
         services.AddScoped<IJwtTokenService, JwtTokenService>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<ITopicService, TopicService>();
+        services.AddSingleton(TimeProvider.System);
+        services.AddScoped<IMilestoneService, MilestoneService>();
+        services.AddScoped<ISubmissionService, SubmissionService>();
 
         return services;
     }
