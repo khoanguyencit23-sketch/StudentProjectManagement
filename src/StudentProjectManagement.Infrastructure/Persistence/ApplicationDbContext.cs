@@ -32,6 +32,11 @@ public sealed class ApplicationDbContext : DbContext
 
     public DbSet<Submission> Submissions => Set<Submission>();
 
+    // Khai báo DbSet cho module Grading
+    public DbSet<EvaluationCriteria> EvaluationCriteria => Set<EvaluationCriteria>();
+    public DbSet<Grade> Grades => Set<Grade>();
+    public DbSet<GradeDetail> GradeDetails => Set<GradeDetail>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -74,6 +79,22 @@ public sealed class ApplicationDbContext : DbContext
                 .WithMany(x => x.UserRoles)
                 .HasForeignKey(x => x.RoleId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Bổ sung Query Filter chống xóa mềm cho EvaluationCriteria, Grade và GradeDetail
+        modelBuilder.Entity<EvaluationCriteria>(entity =>
+        {
+            entity.HasQueryFilter(x => !x.IsDeleted);
+        });
+
+        modelBuilder.Entity<Grade>(entity =>
+        {
+            entity.HasQueryFilter(x => !x.IsDeleted);
+        });
+
+        modelBuilder.Entity<GradeDetail>(entity =>
+        {
+            entity.HasQueryFilter(x => !x.IsDeleted);
         });
     }
 

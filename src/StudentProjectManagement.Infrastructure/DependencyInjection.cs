@@ -3,12 +3,16 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using StudentProjectManagement.Application.Auth.Interfaces;
 using StudentProjectManagement.Application.Common.Interfaces;
+using StudentProjectManagement.Application.Grading.Interfaces;
 using StudentProjectManagement.Application.Milestones.Interfaces;
+using StudentProjectManagement.Application.Statistics.Interfaces;
 using StudentProjectManagement.Application.Topics.Interfaces;
+using StudentProjectManagement.Infrastructure.Grading;
 using StudentProjectManagement.Infrastructure.Identity;
 using StudentProjectManagement.Infrastructure.Milestones;
 using StudentProjectManagement.Infrastructure.Options;
 using StudentProjectManagement.Infrastructure.Persistence;
+using StudentProjectManagement.Infrastructure.Statistics;
 using StudentProjectManagement.Infrastructure.Topics;
 
 namespace StudentProjectManagement.Infrastructure;
@@ -39,6 +43,9 @@ public static class DependencyInjection
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<IMilestoneService, MilestoneService>();
         services.AddScoped<ISubmissionService, SubmissionService>();
+
+        services.AddScoped<IGradingService, GradingService>();
+        services.AddScoped<IStatisticService, StatisticService>();
 
         return services;
     }
