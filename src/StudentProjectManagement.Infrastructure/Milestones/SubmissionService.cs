@@ -118,7 +118,7 @@ public sealed class SubmissionService : ISubmissionService
             .AsNoTracking()
             .FirstOrDefaultAsync(m => m.Id == milestoneId, cancellationToken);
 
-        if (milestone is null)
+        if (milestone is null || milestone.Topic is null)
         {
             throw new KeyNotFoundException($"Milestone with ID '{milestoneId}' was not found.");
         }
@@ -135,7 +135,7 @@ public sealed class SubmissionService : ISubmissionService
         {
             query = query.Where(s => s.StudentId == currentUserId);
         }
-        else if (!IsAdmin && milestone.Topic?.SupervisorId != currentUserId)
+        else if (!IsAdmin && milestone.Topic.SupervisorId != currentUserId)
         {
             throw new UnauthorizedAccessException("You do not have permission to view submissions of this milestone.");
         }

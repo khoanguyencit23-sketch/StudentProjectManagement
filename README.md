@@ -528,4 +528,4 @@ Quy tắc nghiệp vụ:
 Endpoints (`/api/v1`): `GET|POST /milestones`, `GET|PUT|DELETE /milestones/{id}`, `GET /milestones/progress?topicId=`,
 `POST|GET /submissions`, `GET /submissions/{id}`, `PUT /submissions/{id}/review`. Ví dụ request nằm trong `StudentProjectManagement.API.http`.
 
-> Sau khi pull code, tạo migration: `dotnet ef migrations add AddMilestoneModule -p src/StudentProjectManagement.Infrastructure -s src/StudentProjectManagement.API`
+> Migration `AddMilestoneModule` đã được commit kèm module. Sau khi pull, chạy `dotnet ef database update` để đồng bộ schema local.
