@@ -24,9 +24,19 @@ public sealed class ApplicationDbContext : DbContext
     /// <summary>Bảng nối User-Role; tên DbSet theo yêu cầu schema của dự án.</summary>
     public DbSet<UserRoleAssignment> UserRoles => Set<UserRoleAssignment>();
 
+    public DbSet<Topic> Topics => Set<Topic>();
+
+    public DbSet<TopicRegistration> TopicRegistrations => Set<TopicRegistration>();
+
+    public DbSet<Milestone> Milestones => Set<Milestone>();
+
+    public DbSet<Submission> Submissions => Set<Submission>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
 
         modelBuilder.Entity<User>(entity =>
         {

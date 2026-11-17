@@ -1,5 +1,9 @@
 
+<<<<<<< HEAD
 import { Navigate, Outlet, Route, Routes } from "react-router-dom";
+=======
+import { Route, Routes } from "react-router-dom";
+>>>>>>> origin/dev
 
 // Layouts
 import AdminLayout from "./components/admin/admin-layout";
@@ -47,6 +51,7 @@ import AdminTopics from "./pages/admin/topics/topics";
 import AdminUsers from "./pages/admin/users/users";
 
 
+<<<<<<< HEAD
 // PROTECTED ROUTE
 function ProtectedRoute({ allowedRoles }) {
     const user = JSON.parse(localStorage.getItem("user"));
@@ -77,6 +82,8 @@ function ProtectedRoute({ allowedRoles }) {
     return <Outlet />;
 }
 
+=======
+>>>>>>> origin/dev
 
 function App() {
     return (
@@ -86,6 +93,7 @@ function App() {
             <Route element={<PublicLayout />}>
                 <Route path="/" element={<Home />} />
                 <Route path="/projects" element={<Projects />} />
+<<<<<<< HEAD
                 <Route path="/projects/:id" element={<ProjectDetails />} />
                 <Route path="/lecturers" element={<Lecturers />} />
                 <Route path="/news" element={<News />} />
@@ -93,10 +101,19 @@ function App() {
             </Route>
 
 
+=======
+                {<Route path="/projects/:id" element={<ProjectDetails />} /> }
+                {<Route path="/lecturers" element={<Lecturers />} /> }
+                {<Route path="/news" element={<News />} /> }
+                {<Route path="/about" element={<About />} /> }
+            </Route>
+
+>>>>>>> origin/dev
             {/* AUTHENTICATION */}
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
 
+<<<<<<< HEAD
 
             {/* STUDENT PORTAL */}
             <Route element={<ProtectedRoute allowedRoles={["Student"]} />}>
@@ -137,6 +154,39 @@ function App() {
                     <Route path="departments" element={<AdminDepartments />} />
                     <Route path="settings" element={<AdminSettings />} />
                 </Route>
+=======
+            {/* STUDENT PORTAL */}
+            <Route path="/student" element={<DashboardLayout />}>
+                <Route path="dashboard" element={<StudentDashboard />} />
+                <Route path="topics" element={<Topics />} />
+                <Route path="applications" element={<Applications />} />
+                <Route path="my-project" element={<MyProject />} />
+                <Route path="milestones" element={<Milestones />} />
+                <Route path="submissions" element={<Submissions />} />
+                <Route path="notifications" element={<Notifications />} />
+                <Route path="profile" element={<Profile />} />
+            </Route>
+
+            {/* LECTURER PORTAL */}
+            <Route path="/lecturer" element={<LecturerLayout />}>
+                <Route path="dashboard" element={<LecturerDashboard />} />
+                <Route path="topics" element={<LecturerTopics />} />
+                <Route path="students" element={<LecturerStudents />} />
+                <Route path="milestones" element={<LecturerMilestones />} />
+                <Route path="submissions" element={<LecturerSubmissions />} />
+                <Route path="profile" element={<LecturerProfile />} />
+                <Route path="applications" element={<LecturerApplications />} />
+            </Route>
+
+            {/* ADMIN PORTAL */}
+            <Route path="/admin" element={<AdminLayout />}>
+                <Route path="dashboard" element={<AdminDashboard />} />
+                <Route path="users" element={<AdminUsers />} />
+                <Route path="topics" element={<AdminTopics />} />
+                <Route path="projects" element={<AdminProjects />} />
+                <Route path="departments" element={<AdminDepartments />} />
+                <Route path="settings" element={<AdminSettings />} />
+>>>>>>> origin/dev
             </Route>
 
         </Routes>
