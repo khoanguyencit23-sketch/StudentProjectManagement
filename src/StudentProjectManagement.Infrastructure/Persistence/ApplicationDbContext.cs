@@ -28,6 +28,10 @@ public sealed class ApplicationDbContext : DbContext
 
     public DbSet<TopicRegistration> TopicRegistrations => Set<TopicRegistration>();
 
+    public DbSet<Milestone> Milestones => Set<Milestone>();
+
+    public DbSet<Submission> Submissions => Set<Submission>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
