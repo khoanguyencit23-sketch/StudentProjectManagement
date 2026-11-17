@@ -119,6 +119,22 @@ public sealed class SubmissionServiceTests
     }
 
     [Fact]
+    public async Task GetSubmissionsAsync_ShouldThrowKeyNotFoundException_WhenMilestoneTopicIsMissing()
+    {
+        await using var context = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(context, Now.AddDays(3));
+
+        // Xóa mềm đề tài: query filter làm Milestone.Topic trở thành null.
+        var topic = await context.Topics.FirstAsync(t => t.Id == seed.TopicId);
+        context.Topics.Remove(topic);
+        await context.SaveChangesAsync();
+
+        var service = new SubmissionService(context, MockUser(seed.SupervisorId, "Lecturer"), new FixedTimeProvider(Now));
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => service.GetSubmissionsAsync(seed.MilestoneId));
+    }
+
+    [Fact]
     public async Task ReviewSubmissionAsync_ShouldApprove_WhenCalledBySupervisor()
     {
         var anyUser = MockUser(Guid.NewGuid(), "Admin");

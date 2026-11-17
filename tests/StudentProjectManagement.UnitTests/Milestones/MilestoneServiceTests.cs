@@ -79,6 +79,36 @@ public sealed class MilestoneServiceTests
     }
 
     [Fact]
+    public async Task UpdateMilestoneAsync_ShouldThrowArgumentException_WhenDeadlineIsNotInTheFuture()
+    {
+        await using var context = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(context, Now.AddDays(3));
+
+        var service = new MilestoneService(context, MockUser(seed.SupervisorId, "Lecturer"), new FixedTimeProvider(Now));
+
+        // Đúng bằng thời điểm hiện tại cũng bị từ chối (request.Deadline <= now).
+        await Assert.ThrowsAsync<ArgumentException>(() => service.UpdateMilestoneAsync(seed.MilestoneId,
+            new UpdateMilestoneRequest { Title = "Proposal", Deadline = Now }));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.UpdateMilestoneAsync(seed.MilestoneId,
+            new UpdateMilestoneRequest { Title = "Proposal", Deadline = Now.AddDays(-1) }));
+    }
+
+    [Fact]
+    public async Task UpdateMilestoneAsync_ShouldSucceed_WhenDeadlineIsInTheFuture()
+    {
+        await using var context = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(context, Now.AddDays(3));
+
+        var service = new MilestoneService(context, MockUser(seed.SupervisorId, "Lecturer"), new FixedTimeProvider(Now));
+        var result = await service.UpdateMilestoneAsync(seed.MilestoneId,
+            new UpdateMilestoneRequest { Title = "Proposal (extended)", Deadline = Now.AddDays(10) });
+
+        Assert.Equal("Proposal (extended)", result.Title);
+        Assert.Equal(Now.AddDays(10), result.Deadline);
+    }
+
+    [Fact]
     public async Task DeleteMilestoneAsync_ShouldThrowInvalidOperationException_WhenSubmissionsExist()
     {
         await using var context = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
