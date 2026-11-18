@@ -1,7 +1,6 @@
-using StudentProjectManagement.Application.Milestones.DTOs;
-using StudentProjectManagement.Domain.Entities;
-using StudentProjectManagement.Domain.Enums;
-using StudentProjectManagement.Infrastructure.Milestones;
+using StudentProjectManagement.DTOs.Milestones;
+using StudentProjectManagement.Models;
+using StudentProjectManagement.Services;
 using static StudentProjectManagement.UnitTests.Milestones.MilestoneTestHelpers;
 
 namespace StudentProjectManagement.UnitTests.Milestones;

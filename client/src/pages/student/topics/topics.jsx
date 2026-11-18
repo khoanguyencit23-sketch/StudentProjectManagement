@@ -1,51 +1,11 @@
-
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { topicApi } from "../../../services/api";
 import "./topics.css";
 
-const topicsData = [
-  {
-    id: 1,
-    title: "AI-based Student Recommendation System",
-    category: "Artificial Intelligence",
-    department: "Computer Science",
-    lecturer: "Dr. Nguyen Thi B",
-    members: "2–3 Students",
-    deadline: "15/12/2026",
-    status: "Open",
-  },
-  {
-    id: 2,
-    title: "E-commerce Platform",
-    category: "Web Development",
-    department: "Computer Science",
-    lecturer: "Dr. Tran Van C",
-    members: "3–4 Students",
-    deadline: "20/12/2026",
-    status: "Open",
-  },
-  {
-    id: 3,
-    title: "Smart Home IoT System",
-    category: "Internet of Things",
-    department: "Electrical Engineering",
-    lecturer: "Dr. Pham Van K",
-    members: "2–3 Students",
-    deadline: "10/01/2027",
-    status: "Open",
-  },
-  {
-    id: 4,
-    title: "Cloud-based Learning Management System",
-    category: "Cloud Computing",
-    department: "Computer Science",
-    lecturer: "Dr. Le Thi N",
-    members: "3–4 Students",
-    deadline: "15/01/2027",
-    status: "Open",
-  },
-];
-
 function Topics() {
+  const [topics, setTopics] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [department, setDepartment] = useState("All Departments");
   const [domain, setDomain] = useState("All Domains");
@@ -54,8 +14,50 @@ function Topics() {
   const [proposalUrl, setProposalUrl] = useState("");
   const [note, setNote] = useState("");
   const [message, setMessage] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  const filteredTopics = topicsData.filter((topic) => {
+  const fetchTopics = async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const params = {};
+      if (department !== "All Departments") params.major = department;
+      if (domain !== "All Domains") params.domain = domain;
+      if (search.trim()) params.keyword = search.trim();
+
+      const response = await topicApi.getTopics(params);
+      const items = response.data?.data?.items || response.data?.items || response.data || [];
+      if (Array.isArray(items)) {
+        setTopics(
+          items.map((t) => ({
+            id: t.id,
+            title: t.title,
+            description: t.description,
+            category: t.domain || "General",
+            department: t.major || "Computer Science",
+            lecturer: t.supervisorName || "Assigned Lecturer",
+            members: `${t.currentSlots}/${t.maxSlots} Students`,
+            deadline: t.createdAt ? new Date(t.createdAt).toLocaleDateString() : "Open",
+            status: t.status === 0 || t.status === "OpenForRegistration" ? "Open" : "Closed",
+          }))
+        );
+      } else {
+        setTopics([]);
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || "Unable to fetch topics from Backend.");
+      setTopics([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchTopics();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [department, domain]);
+
+  const filteredTopics = topics.filter((topic) => {
     const matchSearch = topic.title
       .toLowerCase()
       .includes(search.toLowerCase());
@@ -85,13 +87,12 @@ function Topics() {
     setMessage("");
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (proposalUrl.trim()) {
       try {
         const url = new URL(proposalUrl);
-
         if (!["http:", "https:"].includes(url.protocol)) {
           setMessage("Please enter a valid HTTP or HTTPS URL.");
           return;
@@ -102,40 +103,37 @@ function Topics() {
       }
     }
 
-    // Temporary frontend submission
-    const applicationData = {
-      topicId: selectedTopic.id,
-      topicTitle: selectedTopic.title,
-      lecturer: selectedTopic.lecturer,
-      proposalUrl: proposalUrl.trim(),
-      note: note.trim(),
-    };
+    setSubmitting(true);
+    setMessage("");
 
-    console.log("Application submitted:", applicationData);
-
-    setMessage("Your application has been submitted successfully!");
-
-    setTimeout(() => {
-      handleClose();
-    }, 1500);
+    try {
+      await topicApi.applyTopic(selectedTopic.id, {
+        proposalUrl: proposalUrl.trim() || "https://example.com/proposal",
+      });
+      setMessage("Your application has been submitted successfully to the lecturer!");
+      setTimeout(() => {
+        handleClose();
+      }, 1500);
+    } catch (err) {
+      const errMsg = err.response?.data?.message || err.message || "Failed to submit application.";
+      setMessage(errMsg);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <div className="topics-page">
-
       {/* Page Heading */}
       <div className="topics-heading">
         <div>
           <h1>Browse Capstone Topics</h1>
-          <p>
-            Find the perfect topic for your graduation project.
-          </p>
+          <p>Find the perfect topic for your graduation project.</p>
         </div>
       </div>
 
       {/* Search and Filters */}
       <div className="topics-toolbar">
-
         <div className="topics-search">
           <span>⌕</span>
           <input
@@ -143,6 +141,7 @@ function Topics() {
             placeholder="Search topics..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && fetchTopics()}
           />
         </div>
 
@@ -153,6 +152,7 @@ function Topics() {
           <option>All Departments</option>
           <option>Computer Science</option>
           <option>Electrical Engineering</option>
+          <option>Software Engineering</option>
         </select>
 
         <select
@@ -166,25 +166,29 @@ function Topics() {
           <option>Cloud Computing</option>
         </select>
 
-        <button type="button" className="topics-search-button">
+        <button type="button" className="topics-search-button" onClick={fetchTopics}>
           Search
         </button>
-
       </div>
 
       {/* Result Count */}
+      {error && (
+        <div style={{ padding: "10px 14px", background: "#fee2e2", color: "#b91c1c", borderRadius: "8px", margin: "15px 0" }}>
+          {error}
+        </div>
+      )}
       <div className="topics-result-heading">
         <h2>Available Topics</h2>
-        <span>{filteredTopics.length} topics found</span>
+        <span>{loading ? "Loading..." : `${filteredTopics.length} topics found`}</span>
       </div>
 
       {/* Topics Grid */}
       <div className="topics-grid">
-
-        {filteredTopics.length > 0 ? (
+        {loading ? (
+          <div className="topics-empty"><p>Loading topics from backend...</p></div>
+        ) : filteredTopics.length > 0 ? (
           filteredTopics.map((topic) => (
             <div className="topic-card" key={topic.id}>
-
               <div className="topic-card-header">
                 <span className="topic-category">
                   {topic.category}
@@ -198,7 +202,6 @@ function Topics() {
               <h3>{topic.title}</h3>
 
               <div className="topic-details">
-
                 <p>
                   <span>♙</span>
                   {topic.lecturer}
@@ -213,7 +216,6 @@ function Topics() {
                   <span>◷</span>
                   Due: {topic.deadline}
                 </p>
-
               </div>
 
               <div className="topic-card-footer">
@@ -225,7 +227,6 @@ function Topics() {
                   Apply
                 </button>
               </div>
-
             </div>
           ))
         ) : (
@@ -234,7 +235,6 @@ function Topics() {
             <p>Try another keyword or change your filters.</p>
           </div>
         )}
-
       </div>
 
       {/* Apply Modal */}
@@ -247,13 +247,10 @@ function Topics() {
             className="apply-modal"
             onClick={(e) => e.stopPropagation()}
           >
-
             <div className="apply-modal-header">
               <div>
                 <h2>Apply for Project</h2>
-                <p>
-                  Submit your application to the lecturer.
-                </p>
+                <p>Submit your application to the lecturer.</p>
               </div>
 
               <button
@@ -266,15 +263,12 @@ function Topics() {
             </div>
 
             <form onSubmit={handleSubmit}>
-
-              {/* Selected Topic */}
               <div className="apply-selected-topic">
                 <label>Selected Topic</label>
                 <h3>{selectedTopic.title}</h3>
                 <p>{selectedTopic.lecturer}</p>
               </div>
 
-              {/* Proposal URL */}
               <div className="apply-form-group">
                 <label htmlFor="proposalUrl">
                   Proposal URL
@@ -294,7 +288,6 @@ function Topics() {
                 </small>
               </div>
 
-              {/* Note */}
               <div className="apply-form-group">
                 <label htmlFor="applicationNote">
                   Note to Lecturer
@@ -310,20 +303,18 @@ function Topics() {
                 />
               </div>
 
-              {/* Message */}
               {message && (
-                <p className="apply-message">
+                <p className="apply-message" style={{ color: message.includes("success") ? "green" : "red" }}>
                   {message}
                 </p>
               )}
 
-              {/* Actions */}
               <div className="apply-modal-actions">
-
                 <button
                   type="button"
                   className="apply-cancel-button"
                   onClick={handleClose}
+                  disabled={submitting}
                 >
                   Cancel
                 </button>
@@ -331,18 +322,15 @@ function Topics() {
                 <button
                   type="submit"
                   className="apply-submit-button"
+                  disabled={submitting}
                 >
-                  Submit Application
+                  {submitting ? "Submitting..." : "Submit Application"}
                 </button>
-
               </div>
-
             </form>
-
           </div>
         </div>
       )}
-
     </div>
   );
 }

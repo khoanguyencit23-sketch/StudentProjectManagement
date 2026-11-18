@@ -21,9 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\StudentProjectManagement.Domain\StudentProjectManagement.Domain.csproj" />
-    <ProjectReference Include="..\..\src\StudentProjectManagement.Application\StudentProjectManagement.Application.csproj" />
-    <ProjectReference Include="..\..\src\StudentProjectManagement.Infrastructure\StudentProjectManagement.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\StudentProjectManagement\StudentProjectManagement.csproj" />
   </ItemGroup>
 
 </Project>

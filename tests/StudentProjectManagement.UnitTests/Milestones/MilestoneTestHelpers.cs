@@ -1,10 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Moq;
-using StudentProjectManagement.Application.Common.Interfaces;
-using StudentProjectManagement.Domain.Entities;
-using StudentProjectManagement.Domain.Enums;
-using StudentProjectManagement.Infrastructure.Persistence;
+using StudentProjectManagement.Services.Interfaces;
+using StudentProjectManagement.Models;
+using StudentProjectManagement.Data;
 
 namespace StudentProjectManagement.UnitTests.Milestones;
 

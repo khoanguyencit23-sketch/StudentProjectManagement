@@ -1,15 +1,11 @@
-
-<<<<<<< HEAD
-import { Navigate, Outlet, Route, Routes } from "react-router-dom";
-=======
 import { Route, Routes } from "react-router-dom";
->>>>>>> origin/dev
 
 // Layouts
 import AdminLayout from "./components/admin/admin-layout";
 import DashboardLayout from "./components/dashboard/dashboard-layout";
 import LecturerLayout from "./components/lecturer/lecturer-layout";
 import PublicLayout from "./components/public/public-layout";
+import ProtectedRoute from "./components/common/ProtectedRoute";
 
 // Authentication
 import Login from "./pages/auth/login/login";
@@ -32,6 +28,7 @@ import Notifications from "./pages/student/notifications/notifications";
 import Profile from "./pages/student/profile/profile";
 import Submissions from "./pages/student/submissions/submissions";
 import Topics from "./pages/student/topics/topics";
+import StudentDefense from "./pages/student/defense/defense";
 
 // Lecturer pages
 import LecturerApplications from "./pages/lecturer/applications/applications";
@@ -41,6 +38,8 @@ import LecturerProfile from "./pages/lecturer/profile/profile";
 import LecturerStudents from "./pages/lecturer/students/students";
 import LecturerSubmissions from "./pages/lecturer/submissions/submissions";
 import LecturerTopics from "./pages/lecturer/topics/topics";
+import LecturerGrading from "./pages/lecturer/grading/grading";
+import LecturerDefense from "./pages/lecturer/defense/defense";
 
 // Admin pages
 import AdminDashboard from "./pages/admin/dashboard/dashboard";
@@ -50,145 +49,79 @@ import AdminSettings from "./pages/admin/settings/settings";
 import AdminTopics from "./pages/admin/topics/topics";
 import AdminUsers from "./pages/admin/users/users";
 
-
-<<<<<<< HEAD
-// PROTECTED ROUTE
-function ProtectedRoute({ allowedRoles }) {
-    const user = JSON.parse(localStorage.getItem("user"));
-
-    // Check login
-    if (!user) {
-        return <Navigate to="/login" replace />;
-    }
-
-    // Check role
-    if (!allowedRoles.includes(user.role)) {
-        // Redirect to the correct dashboard
-        if (user.role === "Student") {
-            return <Navigate to="/student/dashboard" replace />;
-        }
-
-        if (user.role === "Lecturer") {
-            return <Navigate to="/lecturer/dashboard" replace />;
-        }
-
-        if (user.role === "Admin") {
-            return <Navigate to="/admin/dashboard" replace />;
-        }
-
-        return <Navigate to="/login" replace />;
-    }
-
-    return <Outlet />;
-}
-
-=======
->>>>>>> origin/dev
-
 function App() {
     return (
         <Routes>
-
-            {/* PUBLIC WEBSITE */}
+            {/* Public website */}
             <Route element={<PublicLayout />}>
                 <Route path="/" element={<Home />} />
                 <Route path="/projects" element={<Projects />} />
-<<<<<<< HEAD
                 <Route path="/projects/:id" element={<ProjectDetails />} />
                 <Route path="/lecturers" element={<Lecturers />} />
                 <Route path="/news" element={<News />} />
                 <Route path="/about" element={<About />} />
             </Route>
 
-
-=======
-                {<Route path="/projects/:id" element={<ProjectDetails />} /> }
-                {<Route path="/lecturers" element={<Lecturers />} /> }
-                {<Route path="/news" element={<News />} /> }
-                {<Route path="/about" element={<About />} /> }
-            </Route>
-
->>>>>>> origin/dev
-            {/* AUTHENTICATION */}
+            {/* Authentication pages */}
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
 
-<<<<<<< HEAD
-
-            {/* STUDENT PORTAL */}
-            <Route element={<ProtectedRoute allowedRoles={["Student"]} />}>
-                <Route path="/student" element={<DashboardLayout />}>
-                    <Route path="dashboard" element={<StudentDashboard />} />
-                    <Route path="topics" element={<Topics />} />
-                    <Route path="applications" element={<Applications />} />
-                    <Route path="my-project" element={<MyProject />} />
-                    <Route path="milestones" element={<Milestones />} />
-                    <Route path="submissions" element={<Submissions />} />
-                    <Route path="notifications" element={<Notifications />} />
-                    <Route path="profile" element={<Profile />} />
-                </Route>
-            </Route>
-
-
-            {/* LECTURER PORTAL */}
-            <Route element={<ProtectedRoute allowedRoles={["Lecturer"]} />}>
-                <Route path="/lecturer" element={<LecturerLayout />}>
-                    <Route path="dashboard" element={<LecturerDashboard />} />
-                    <Route path="topics" element={<LecturerTopics />} />
-                    <Route path="students" element={<LecturerStudents />} />
-                    <Route path="milestones" element={<LecturerMilestones />} />
-                    <Route path="submissions" element={<LecturerSubmissions />} />
-                    <Route path="profile" element={<LecturerProfile />} />
-                    <Route path="applications" element={<LecturerApplications />} />
-                </Route>
-            </Route>
-
-
-            {/* ADMIN PORTAL */}
-            <Route element={<ProtectedRoute allowedRoles={["Admin"]} />}>
-                <Route path="/admin" element={<AdminLayout />}>
-                    <Route path="dashboard" element={<AdminDashboard />} />
-                    <Route path="users" element={<AdminUsers />} />
-                    <Route path="topics" element={<AdminTopics />} />
-                    <Route path="projects" element={<AdminProjects />} />
-                    <Route path="departments" element={<AdminDepartments />} />
-                    <Route path="settings" element={<AdminSettings />} />
-                </Route>
-=======
-            {/* STUDENT PORTAL */}
-            <Route path="/student" element={<DashboardLayout />}>
+            {/* Student portal */}
+            <Route
+                path="/student"
+                element={
+                    <ProtectedRoute allowedRoles={["Student"]}>
+                        <DashboardLayout />
+                    </ProtectedRoute>
+                }
+            >
                 <Route path="dashboard" element={<StudentDashboard />} />
                 <Route path="topics" element={<Topics />} />
                 <Route path="applications" element={<Applications />} />
                 <Route path="my-project" element={<MyProject />} />
                 <Route path="milestones" element={<Milestones />} />
                 <Route path="submissions" element={<Submissions />} />
+                <Route path="defense" element={<StudentDefense />} />
                 <Route path="notifications" element={<Notifications />} />
                 <Route path="profile" element={<Profile />} />
             </Route>
 
-            {/* LECTURER PORTAL */}
-            <Route path="/lecturer" element={<LecturerLayout />}>
+            {/* Lecturer portal */}
+            <Route
+                path="/lecturer"
+                element={
+                    <ProtectedRoute allowedRoles={["Lecturer", "Admin"]}>
+                        <LecturerLayout />
+                    </ProtectedRoute>
+                }
+            >
                 <Route path="dashboard" element={<LecturerDashboard />} />
                 <Route path="topics" element={<LecturerTopics />} />
                 <Route path="students" element={<LecturerStudents />} />
                 <Route path="milestones" element={<LecturerMilestones />} />
                 <Route path="submissions" element={<LecturerSubmissions />} />
+                <Route path="grading" element={<LecturerGrading />} />
+                <Route path="defense" element={<LecturerDefense />} />
                 <Route path="profile" element={<LecturerProfile />} />
                 <Route path="applications" element={<LecturerApplications />} />
             </Route>
 
-            {/* ADMIN PORTAL */}
-            <Route path="/admin" element={<AdminLayout />}>
+            {/* Admin portal */}
+            <Route
+                path="/admin"
+                element={
+                    <ProtectedRoute allowedRoles={["Admin"]}>
+                        <AdminLayout />
+                    </ProtectedRoute>
+                }
+            >
                 <Route path="dashboard" element={<AdminDashboard />} />
                 <Route path="users" element={<AdminUsers />} />
                 <Route path="topics" element={<AdminTopics />} />
                 <Route path="projects" element={<AdminProjects />} />
                 <Route path="departments" element={<AdminDepartments />} />
                 <Route path="settings" element={<AdminSettings />} />
->>>>>>> origin/dev
             </Route>
-
         </Routes>
     );
 }

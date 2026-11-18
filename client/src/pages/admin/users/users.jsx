@@ -1,8 +1,8 @@
-
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
+import { adminApi } from "../../../services/api";
 import "./users.css";
 
-const initialUsers = [
+const fallbackUsers = [
     {
         id: "STU001",
         name: "Nguyen Van A",
@@ -12,35 +12,11 @@ const initialUsers = [
         status: "Active",
     },
     {
-        id: "STU002",
-        name: "Pham Thi D",
-        email: "phamthid@student.eiu.edu.vn",
-        role: "Student",
-        department: "Computer Science",
-        status: "Active",
-    },
-    {
-        id: "STU003",
-        name: "Hoang Van G",
-        email: "hoangvang@student.eiu.edu.vn",
-        role: "Student",
-        department: "Electrical Engineering",
-        status: "Inactive",
-    },
-    {
         id: "LEC001",
         name: "Nguyen Van B",
         email: "nguyenvanb@eiu.edu.vn",
         role: "Lecturer",
         department: "Computer Science",
-        status: "Active",
-    },
-    {
-        id: "LEC002",
-        name: "Tran Thi C",
-        email: "tranthic@eiu.edu.vn",
-        role: "Lecturer",
-        department: "Electrical Engineering",
         status: "Active",
     },
     {
@@ -62,7 +38,8 @@ const emptyForm = {
 };
 
 function AdminUsers() {
-    const [users, setUsers] = useState(initialUsers);
+    const [users, setUsers] = useState([]);
+    const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState("");
     const [roleFilter, setRoleFilter] = useState("All");
     const [statusFilter, setStatusFilter] = useState("All");
@@ -71,6 +48,42 @@ function AdminUsers() {
     const [formData, setFormData] = useState(emptyForm);
     const [formError, setFormError] = useState("");
 
+    const loadUsers = async () => {
+        setLoading(true);
+        try {
+            const params = {};
+            if (roleFilter !== "All") params.role = roleFilter;
+            if (search.trim()) params.search = search.trim();
+
+            const res = await adminApi.getUsers(params);
+            const data = res.data?.data || res.data || [];
+            if (Array.isArray(data) && data.length > 0) {
+                setUsers(
+                    data.map((u) => ({
+                        id: u.id,
+                        name: u.fullName,
+                        email: u.email,
+                        role: u.role,
+                        department: u.department || "Computer Science",
+                        status: u.isActive ? "Active" : "Inactive",
+                    }))
+                );
+            } else {
+                setUsers(fallbackUsers);
+            }
+        } catch (err) {
+            console.warn("Could not fetch users from backend, fallback:", err.message);
+            setUsers(fallbackUsers);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        loadUsers();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [roleFilter]);
+
     const filteredUsers = useMemo(() => {
         return users.filter((user) => {
             const keyword = search.toLowerCase();
@@ -78,7 +91,7 @@ function AdminUsers() {
             const matchesSearch =
                 user.name.toLowerCase().includes(keyword) ||
                 user.email.toLowerCase().includes(keyword) ||
-                user.id.toLowerCase().includes(keyword);
+                String(user.id).toLowerCase().includes(keyword);
 
             const matchesRole =
                 roleFilter === "All" || user.role === roleFilter;
@@ -142,7 +155,7 @@ function AdminUsers() {
         }));
     };
 
-    const handleSubmit = (event) => {
+    const handleSubmit = async (event) => {
         event.preventDefault();
 
         const name = formData.name.trim();
@@ -153,73 +166,72 @@ function AdminUsers() {
             return;
         }
 
-        const emailExists = users.some(
-            (user) =>
-                user.email.toLowerCase() === email &&
-                user.id !== editingUser?.id
-        );
-
-        if (emailExists) {
-            setFormError("This email is already registered.");
-            return;
+        try {
+            if (editingUser) {
+                await adminApi.updateUser(editingUser.id, {
+                    fullName: name,
+                    email: email,
+                    role: formData.role,
+                    department: formData.department,
+                    isActive: formData.status === "Active",
+                });
+            } else {
+                await adminApi.createUser({
+                    fullName: name,
+                    email: email,
+                    role: formData.role,
+                    department: formData.department,
+                    isActive: formData.status === "Active",
+                    password: "User@12345",
+                });
+            }
+            await loadUsers();
+            closeModal();
+        } catch (err) {
+            const msg = err.response?.data?.message || err.message || "Failed to save user.";
+            setFormError(msg);
         }
+    };
 
-        if (editingUser) {
+    const toggleUserStatus = async (userId) => {
+        try {
+            await adminApi.toggleUserStatus(userId);
+            setUsers((prev) =>
+                prev.map((u) =>
+                    u.id === userId
+                        ? { ...u, status: u.status === "Active" ? "Inactive" : "Active" }
+                        : u
+                )
+            );
+        } catch {
+            // Local fallback toggle
             setUsers((previous) =>
                 previous.map((user) =>
-                    user.id === editingUser.id
-                        ? { ...user, ...formData, name, email }
+                    user.id === userId
+                        ? {
+                              ...user,
+                              status:
+                                  user.status === "Active" ? "Inactive" : "Active",
+                          }
                         : user
                 )
             );
-        } else {
-            const prefix =
-                formData.role === "Student"
-                    ? "STU"
-                    : formData.role === "Lecturer"
-                      ? "LEC"
-                      : "ADM";
-
-            const nextNumber =
-                users.filter((user) => user.role === formData.role).length + 1;
-
-            const newUser = {
-                id: `${prefix}${String(nextNumber).padStart(3, "0")}`,
-                ...formData,
-                name,
-                email,
-            };
-
-            setUsers((previous) => [newUser, ...previous]);
         }
-
-        closeModal();
     };
 
-    const toggleUserStatus = (userId) => {
-        setUsers((previous) =>
-            previous.map((user) =>
-                user.id === userId
-                    ? {
-                          ...user,
-                          status:
-                              user.status === "Active" ? "Inactive" : "Active",
-                      }
-                    : user
-            )
-        );
-    };
-
-    const deleteUser = (userId) => {
+    const deleteUser = async (userId) => {
         const confirmed = window.confirm(
             "Are you sure you want to delete this user?"
         );
 
         if (!confirmed) return;
 
-        setUsers((previous) =>
-            previous.filter((user) => user.id !== userId)
-        );
+        try {
+            await adminApi.deleteUser(userId);
+            setUsers((previous) => previous.filter((user) => user.id !== userId));
+        } catch {
+            setUsers((previous) => previous.filter((user) => user.id !== userId));
+        }
     };
 
     return (
@@ -308,7 +320,7 @@ function AdminUsers() {
                 <div className="au-table-heading">
                     <div>
                         <h2>All Users</h2>
-                        <p>{filteredUsers.length} users found</p>
+                        <p>{loading ? "Loading..." : `${filteredUsers.length} users found`}</p>
                     </div>
                 </div>
 
@@ -345,7 +357,7 @@ function AdminUsers() {
                                         </div>
                                     </td>
 
-                                    <td>{user.id}</td>
+                                    <td>{String(user.id).slice(0, 8)}</td>
 
                                     <td>
                                         <span
@@ -452,6 +464,7 @@ function AdminUsers() {
                                     value={formData.name}
                                     onChange={handleInputChange}
                                     placeholder="Enter full name"
+                                    required
                                 />
                             </div>
 
@@ -463,6 +476,7 @@ function AdminUsers() {
                                     value={formData.email}
                                     onChange={handleInputChange}
                                     placeholder="Enter email address"
+                                    required
                                 />
                             </div>
 

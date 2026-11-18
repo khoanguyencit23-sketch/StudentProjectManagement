@@ -1,8 +1,7 @@
 using Microsoft.EntityFrameworkCore;
-using StudentProjectManagement.Application.Milestones.DTOs;
-using StudentProjectManagement.Domain.Entities;
-using StudentProjectManagement.Domain.Enums;
-using StudentProjectManagement.Infrastructure.Milestones;
+using StudentProjectManagement.DTOs.Milestones;
+using StudentProjectManagement.Models;
+using StudentProjectManagement.Services;
 using static StudentProjectManagement.UnitTests.Milestones.MilestoneTestHelpers;
 
 namespace StudentProjectManagement.UnitTests.Milestones;
@@ -124,9 +123,12 @@ public sealed class SubmissionServiceTests
         await using var context = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
         var seed = await SeedAsync(context, Now.AddDays(3));
 
-        // Xóa mềm đề tài: query filter làm Milestone.Topic trở thành null.
+        // Đánh dấu xóa mềm đề tài.
+        // Global Query Filter sẽ không trả về Topic này nữa.
         var topic = await context.Topics.FirstAsync(t => t.Id == seed.TopicId);
-        context.Topics.Remove(topic);
+
+        topic.IsDeleted = true;
+
         await context.SaveChangesAsync();
 
         var service = new SubmissionService(context, MockUser(seed.SupervisorId, "Lecturer"), new FixedTimeProvider(Now));
