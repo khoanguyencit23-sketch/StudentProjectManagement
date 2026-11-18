@@ -1,0 +1,392 @@
+using Microsoft.EntityFrameworkCore;
+using StudentProjectManagement.Data;
+using StudentProjectManagement.DTOs.Grading;
+using StudentProjectManagement.Models;
+using StudentProjectManagement.Services.Interfaces;
+
+namespace StudentProjectManagement.Services;
+
+public sealed class GradingService : IGradingService
+{
+    private readonly ApplicationDbContext _context;
+    private readonly ICurrentUserService _currentUserService;
+
+    public GradingService(ApplicationDbContext context, ICurrentUserService currentUserService)
+    {
+        _context = context;
+        _currentUserService = currentUserService;
+    }
+
+    private bool IsAdmin => string.Equals(_currentUserService.Role, "Admin", StringComparison.OrdinalIgnoreCase);
+    private bool IsLecturer => string.Equals(_currentUserService.Role, "Lecturer", StringComparison.OrdinalIgnoreCase);
+
+    // ─── Evaluation Criteria ──────────────────────────────────────────────────
+
+    public async Task<IReadOnlyCollection<EvaluationCriteriaDto>> GetCriteriaAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var criteria = await _context.EvaluationCriteria
+            .AsNoTracking()
+            .OrderBy(c => c.Name)
+            .ToListAsync(cancellationToken);
+
+        return criteria.Select(MapCriteriaToDto).ToList();
+    }
+
+    public async Task<EvaluationCriteriaDto> CreateCriteriaAsync(
+        CreateEvaluationCriteriaRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureCanManageGrading();
+
+        var criteria = new EvaluationCriteria
+        {
+            Name = request.Name.Trim(),
+            Description = request.Description?.Trim(),
+            MaxScore = request.MaxScore,
+            Weight = request.Weight
+        };
+
+        _context.EvaluationCriteria.Add(criteria);
+        await _context.SaveChangesAsync(cancellationToken);
+        return MapCriteriaToDto(criteria);
+    }
+
+    public async Task<EvaluationCriteriaDto> UpdateCriteriaAsync(
+        Guid id,
+        CreateEvaluationCriteriaRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureCanManageGrading();
+
+        var criteria = await _context.EvaluationCriteria
+            .FirstOrDefaultAsync(c => c.Id == id, cancellationToken)
+            ?? throw new KeyNotFoundException($"EvaluationCriteria with ID '{id}' was not found.");
+
+        criteria.Name = request.Name.Trim();
+        criteria.Description = request.Description?.Trim();
+        criteria.MaxScore = request.MaxScore;
+        criteria.Weight = request.Weight;
+
+        await _context.SaveChangesAsync(cancellationToken);
+        return MapCriteriaToDto(criteria);
+    }
+
+    public async Task DeleteCriteriaAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        EnsureCanManageGrading();
+
+        var criteria = await _context.EvaluationCriteria
+            .FirstOrDefaultAsync(c => c.Id == id, cancellationToken)
+            ?? throw new KeyNotFoundException($"EvaluationCriteria with ID '{id}' was not found.");
+
+        var inUse = await _context.GradeDetails
+            .AnyAsync(gd => gd.CriteriaId == id, cancellationToken);
+        if (inUse)
+            throw new InvalidOperationException("Cannot delete criteria that has been used in grading.");
+
+        _context.EvaluationCriteria.Remove(criteria);
+        await _context.SaveChangesAsync(cancellationToken);
+    }
+
+    // ─── Grading ──────────────────────────────────────────────────────────────
+
+    public async Task<GradeDto> GetGradeByRegistrationAsync(
+        Guid topicRegistrationId,
+        CancellationToken cancellationToken = default)
+    {
+        var grade = await _context.Grades
+            .Include(g => g.Details).ThenInclude(d => d.Criteria)
+            .Include(g => g.TopicRegistration).ThenInclude(r => r!.Student)
+            .Include(g => g.TopicRegistration).ThenInclude(r => r!.Topic)
+            .Include(g => g.Grader)
+            .AsNoTracking()
+            .FirstOrDefaultAsync(g => g.TopicRegistrationId == topicRegistrationId, cancellationToken)
+            ?? throw new KeyNotFoundException($"Grade for registration '{topicRegistrationId}' was not found.");
+
+        var currentUserId = _currentUserService.UserId;
+        var isSupervisor = grade.TopicRegistration?.Topic?.SupervisorId == currentUserId;
+        var isStudentOwner = grade.TopicRegistration?.StudentId == currentUserId;
+
+        if (!IsAdmin && !isSupervisor && !isStudentOwner)
+        {
+            throw new UnauthorizedAccessException("You do not have permission to view this grade.");
+        }
+
+        return MapGradeToDto(grade);
+    }
+
+    public async Task<IReadOnlyCollection<GradeDto>> GetGradesByTopicAsync(
+        Guid topicId,
+        CancellationToken cancellationToken = default)
+    {
+        var topic = await _context.Topics
+            .FirstOrDefaultAsync(t => t.Id == topicId, cancellationToken)
+            ?? throw new KeyNotFoundException($"Topic '{topicId}' was not found.");
+
+        // Chỉ supervisor, admin mới xem được tất cả điểm của topic
+        if (!IsAdmin && topic.SupervisorId != _currentUserService.UserId)
+            throw new UnauthorizedAccessException("Only the topic supervisor or an administrator can view grades.");
+
+        var registrationIds = await _context.TopicRegistrations
+            .Where(r => r.TopicId == topicId && r.Status == RegistrationStatus.Approved)
+            .Select(r => r.Id)
+            .ToListAsync(cancellationToken);
+
+        var grades = await _context.Grades
+            .Include(g => g.Details).ThenInclude(d => d.Criteria)
+            .Include(g => g.TopicRegistration).ThenInclude(r => r!.Student)
+            .Include(g => g.TopicRegistration).ThenInclude(r => r!.Topic)
+            .Include(g => g.Grader)
+            .AsNoTracking()
+            .Where(g => registrationIds.Contains(g.TopicRegistrationId))
+            .ToListAsync(cancellationToken);
+
+        return grades.Select(MapGradeToDto).ToList();
+    }
+
+    public async Task<GradeDto> CreateGradeAsync(
+        CreateGradeRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (!IsAdmin && !IsLecturer)
+            throw new UnauthorizedAccessException("Only lecturers or administrators can grade.");
+
+        var registration = await _context.TopicRegistrations
+            .Include(r => r.Topic)
+            .Include(r => r.Student)
+            .FirstOrDefaultAsync(r => r.Id == request.TopicRegistrationId, cancellationToken)
+            ?? throw new KeyNotFoundException($"TopicRegistration '{request.TopicRegistrationId}' was not found.");
+
+        if (registration.Status != RegistrationStatus.Approved)
+            throw new InvalidOperationException("Can only grade approved topic registrations.");
+
+        if (!IsAdmin && registration.Topic?.SupervisorId != _currentUserService.UserId)
+            throw new UnauthorizedAccessException("Only the topic supervisor can grade this registration.");
+
+        var existingGrade = await _context.Grades
+            .AnyAsync(g => g.TopicRegistrationId == request.TopicRegistrationId, cancellationToken);
+        if (existingGrade)
+            throw new InvalidOperationException("A grade already exists for this registration. Use update instead.");
+
+        double totalScore;
+        List<GradeDetail> details = new();
+
+        if (request.Details.Count > 0)
+        {
+            var criteriaIds = request.Details.Select(d => d.CriteriaId).ToList();
+            var criteriaList = await _context.EvaluationCriteria
+                .Where(c => criteriaIds.Contains(c.Id))
+                .ToListAsync(cancellationToken);
+
+            foreach (var detailReq in request.Details)
+            {
+                var criteria = criteriaList.FirstOrDefault(c => c.Id == detailReq.CriteriaId)
+                    ?? throw new KeyNotFoundException($"EvaluationCriteria '{detailReq.CriteriaId}' was not found.");
+
+                if (detailReq.Score > criteria.MaxScore)
+                    throw new ArgumentException($"Score {detailReq.Score} exceeds MaxScore {criteria.MaxScore} for criteria '{criteria.Name}'.");
+
+                details.Add(new GradeDetail
+                {
+                    CriteriaId = detailReq.CriteriaId,
+                    Score = detailReq.Score,
+                    Comment = detailReq.Comment?.Trim(),
+                    Criteria = criteria
+                });
+            }
+
+            // Tính điểm theo trọng số (normalized về 10)
+            var totalWeight = criteriaList.Sum(c => c.Weight);
+            totalScore = totalWeight > 0
+                ? details.Sum(d =>
+                {
+                    var criteria = criteriaList.First(c => c.Id == d.CriteriaId);
+                    return (d.Score / criteria.MaxScore) * criteria.Weight;
+                }) / totalWeight * 10
+                : 0;
+        }
+        else if (request.ManualTotalScore.HasValue)
+        {
+            totalScore = request.ManualTotalScore.Value;
+        }
+        else
+        {
+            throw new ArgumentException("Either Details or ManualTotalScore must be provided.");
+        }
+
+        var grade = new Grade
+        {
+            TopicRegistrationId = request.TopicRegistrationId,
+            GradedBy = _currentUserService.UserId ?? throw new UnauthorizedAccessException("User is not authenticated."),
+            TotalScore = Math.Round(totalScore, 2),
+            Comment = request.Comment?.Trim()
+        };
+
+        foreach (var detail in details)
+        {
+            detail.Grade = grade;
+            grade.Details.Add(detail);
+        }
+
+        _context.Grades.Add(grade);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        // Load navigation cho response
+        await _context.Entry(grade).Reference(g => g.Grader).LoadAsync(cancellationToken);
+        await _context.Entry(grade).Reference(g => g.TopicRegistration).LoadAsync(cancellationToken);
+        if (grade.TopicRegistration is not null)
+        {
+            await _context.Entry(grade.TopicRegistration).Reference(r => r.Student).LoadAsync(cancellationToken);
+            await _context.Entry(grade.TopicRegistration).Reference(r => r.Topic).LoadAsync(cancellationToken);
+        }
+
+        return MapGradeToDto(grade);
+    }
+
+    public async Task<GradeDto> UpdateGradeAsync(
+        Guid gradeId,
+        UpdateGradeRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var grade = await _context.Grades
+            .Include(g => g.Details)
+            .Include(g => g.TopicRegistration).ThenInclude(r => r!.Topic)
+            .FirstOrDefaultAsync(g => g.Id == gradeId, cancellationToken)
+            ?? throw new KeyNotFoundException($"Grade '{gradeId}' was not found.");
+
+        if (!IsAdmin && grade.TopicRegistration?.Topic?.SupervisorId != _currentUserService.UserId)
+            throw new UnauthorizedAccessException("Only the topic supervisor can update this grade.");
+
+        // Xóa details cũ
+        _context.GradeDetails.RemoveRange(grade.Details);
+
+        double totalScore;
+        List<GradeDetail> newDetails = new();
+
+        if (request.Details.Count > 0)
+        {
+            var criteriaIds = request.Details.Select(d => d.CriteriaId).ToList();
+            var criteriaList = await _context.EvaluationCriteria
+                .Where(c => criteriaIds.Contains(c.Id))
+                .ToListAsync(cancellationToken);
+
+            foreach (var detailReq in request.Details)
+            {
+                var criteria = criteriaList.FirstOrDefault(c => c.Id == detailReq.CriteriaId)
+                    ?? throw new KeyNotFoundException($"EvaluationCriteria '{detailReq.CriteriaId}' was not found.");
+
+                if (detailReq.Score > criteria.MaxScore)
+                    throw new ArgumentException($"Score {detailReq.Score} exceeds MaxScore {criteria.MaxScore}.");
+
+                newDetails.Add(new GradeDetail
+                {
+                    GradeId = grade.Id,
+                    CriteriaId = detailReq.CriteriaId,
+                    Score = detailReq.Score,
+                    Comment = detailReq.Comment?.Trim(),
+                    Criteria = criteria
+                });
+            }
+
+            var totalWeight = criteriaList.Sum(c => c.Weight);
+            totalScore = totalWeight > 0
+                ? newDetails.Sum(d =>
+                {
+                    var criteria = criteriaList.First(c => c.Id == d.CriteriaId);
+                    return (d.Score / criteria.MaxScore) * criteria.Weight;
+                }) / totalWeight * 10
+                : 0;
+        }
+        else if (request.ManualTotalScore.HasValue)
+        {
+            totalScore = request.ManualTotalScore.Value;
+        }
+        else
+        {
+            throw new ArgumentException("Either Details or ManualTotalScore must be provided.");
+        }
+
+        grade.TotalScore = Math.Round(totalScore, 2);
+        grade.Comment = request.Comment?.Trim();
+        _context.GradeDetails.AddRange(newDetails);
+
+        await _context.SaveChangesAsync(cancellationToken);
+
+        // Reload
+        await _context.Entry(grade).Collection(g => g.Details).Query()
+            .Include(d => d.Criteria).LoadAsync(cancellationToken);
+        await _context.Entry(grade).Reference(g => g.Grader).LoadAsync(cancellationToken);
+        await _context.Entry(grade).Reference(g => g.TopicRegistration).LoadAsync(cancellationToken);
+        if (grade.TopicRegistration is not null)
+        {
+            await _context.Entry(grade.TopicRegistration).Reference(r => r.Student).LoadAsync(cancellationToken);
+            await _context.Entry(grade.TopicRegistration).Reference(r => r.Topic).LoadAsync(cancellationToken);
+        }
+
+        return MapGradeToDto(grade);
+    }
+
+    public async Task DeleteGradeAsync(Guid gradeId, CancellationToken cancellationToken = default)
+    {
+        var grade = await _context.Grades
+            .Include(g => g.Details)
+            .Include(g => g.TopicRegistration).ThenInclude(r => r!.Topic)
+            .FirstOrDefaultAsync(g => g.Id == gradeId, cancellationToken)
+            ?? throw new KeyNotFoundException($"Grade '{gradeId}' was not found.");
+
+        var currentUserId = _currentUserService.UserId;
+        var isSupervisor = grade.TopicRegistration?.Topic?.SupervisorId == currentUserId;
+
+        if (!IsAdmin && !isSupervisor)
+        {
+            throw new UnauthorizedAccessException("Only the topic supervisor or an administrator can delete this grade.");
+        }
+
+        _context.GradeDetails.RemoveRange(grade.Details);
+        _context.Grades.Remove(grade);
+        await _context.SaveChangesAsync(cancellationToken);
+    }
+
+    // ─── Helpers ──────────────────────────────────────────────────────────────
+
+    private void EnsureCanManageGrading()
+    {
+        if (!IsAdmin && !IsLecturer)
+            throw new UnauthorizedAccessException("Only lecturers or administrators can manage grading.");
+    }
+
+    private static EvaluationCriteriaDto MapCriteriaToDto(EvaluationCriteria c) => new()
+    {
+        Id = c.Id,
+        Name = c.Name,
+        Description = c.Description,
+        MaxScore = c.MaxScore,
+        Weight = c.Weight
+    };
+
+    private static GradeDto MapGradeToDto(Grade g) => new()
+    {
+        Id = g.Id,
+        TopicRegistrationId = g.TopicRegistrationId,
+        StudentName = g.TopicRegistration?.Student?.FullName ?? string.Empty,
+        StudentEmail = g.TopicRegistration?.Student?.Email ?? string.Empty,
+        TopicTitle = g.TopicRegistration?.Topic?.Title ?? string.Empty,
+        GradedBy = g.GradedBy,
+        GraderName = g.Grader?.FullName ?? string.Empty,
+        TotalScore = g.TotalScore,
+        Comment = g.Comment,
+        Details = g.Details.Select(d => new GradeDetailDto
+        {
+            Id = d.Id,
+            CriteriaId = d.CriteriaId,
+            CriteriaName = d.Criteria?.Name ?? string.Empty,
+            MaxScore = d.Criteria?.MaxScore ?? 0,
+            Weight = d.Criteria?.Weight ?? 0,
+            Score = d.Score,
+            Comment = d.Comment
+        }).ToList(),
+        CreatedAt = g.CreatedAt,
+        UpdatedAt = g.UpdatedAt
+    };
+}

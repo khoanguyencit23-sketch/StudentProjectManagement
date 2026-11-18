@@ -1,0 +1,13 @@
+﻿# Dependencies & Build
+node_modules/
+client/node_modules/
+client/dist/
+bin/
+obj/
+*.user
+*.suo
+
+# IDE & Logs
+.vs/
+.vscode/
+*.log

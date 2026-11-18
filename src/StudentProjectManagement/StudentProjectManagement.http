@@ -1,0 +1,115 @@
+@baseUrl = https://localhost:7180
+@accessToken = paste-access-token-here
+
+### Login with seeded development admin
+POST {{baseUrl}}/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@spm.local",
+  "password": "Admin@12345"
+}
+
+### Register a student account
+POST {{baseUrl}}/api/v1/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "New Student",
+  "email": "new.student@example.com",
+  "password": "Student@12345"
+}
+
+### Refresh tokens
+POST {{baseUrl}}/api/v1/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "paste-refresh-token-here"
+}
+
+### Logout (requires access token)
+POST {{baseUrl}}/api/v1/auth/logout
+Authorization: Bearer {{accessToken}}
+
+### ===== FR-04: Milestones & Submissions =====
+### Enum dùng số: MilestoneType 1=Proposal 2=Midterm 3=Final | SubmissionStatus 1=Approved 2=Rejected
+
+@topicId = paste-topic-id-here
+@milestoneId = paste-milestone-id-here
+@submissionId = paste-submission-id-here
+
+### [Lecturer/Admin] Tạo milestone cho đề tài
+POST {{baseUrl}}/api/v1/milestones
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "topicId": "{{topicId}}",
+  "type": 1,
+  "title": "Proposal",
+  "description": "Nộp đề cương dưới dạng link Google Drive/GitHub",
+  "deadline": "2026-12-31T16:59:59Z"
+}
+
+### Danh sách milestone của một đề tài
+GET {{baseUrl}}/api/v1/milestones?topicId={{topicId}}
+Authorization: Bearer {{accessToken}}
+
+### [Lecturer/Admin] Cập nhật milestone
+PUT {{baseUrl}}/api/v1/milestones/{{milestoneId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "title": "Proposal (gia hạn)",
+  "description": "Gia hạn thêm 1 tuần",
+  "deadline": "2027-01-07T16:59:59Z"
+}
+
+### [Lecturer/Admin] Xóa mềm milestone (chỉ khi chưa có bài nộp)
+DELETE {{baseUrl}}/api/v1/milestones/{{milestoneId}}
+Authorization: Bearer {{accessToken}}
+
+### [Student] Nộp (hoặc nộp lại) link cho milestone
+POST {{baseUrl}}/api/v1/submissions
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "milestoneId": "{{milestoneId}}",
+  "submissionUrl": "https://drive.google.com/file/d/xxxx/view",
+  "note": "Bản đề cương v1"
+}
+
+### Danh sách bài nộp của một milestone (SV chỉ thấy bài của mình)
+GET {{baseUrl}}/api/v1/submissions?milestoneId={{milestoneId}}
+Authorization: Bearer {{accessToken}}
+
+### Chi tiết một bài nộp
+GET {{baseUrl}}/api/v1/submissions/{{submissionId}}
+Authorization: Bearer {{accessToken}}
+
+### [Lecturer/Admin] Xác nhận bài nộp
+PUT {{baseUrl}}/api/v1/submissions/{{submissionId}}/review
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "status": 1,
+  "reviewNotes": "Đạt yêu cầu."
+}
+
+### [Lecturer/Admin] Từ chối bài nộp (bắt buộc ghi chú)
+PUT {{baseUrl}}/api/v1/submissions/{{submissionId}}/review
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "status": 2,
+  "reviewNotes": "Thiếu phần phạm vi và kế hoạch."
+}
+
+### Theo dõi tiến độ đề tài (% milestone đã được xác nhận theo từng SV)
+GET {{baseUrl}}/api/v1/milestones/progress?topicId={{topicId}}
+Authorization: Bearer {{accessToken}}
