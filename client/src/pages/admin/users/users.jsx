@@ -203,7 +203,7 @@ function AdminUsers() {
                         : u
                 )
             );
-        } catch (err) {
+        } catch {
             // Local fallback toggle
             setUsers((previous) =>
                 previous.map((user) =>
@@ -229,7 +229,7 @@ function AdminUsers() {
         try {
             await adminApi.deleteUser(userId);
             setUsers((previous) => previous.filter((user) => user.id !== userId));
-        } catch (err) {
+        } catch {
             setUsers((previous) => previous.filter((user) => user.id !== userId));
         }
     };

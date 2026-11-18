@@ -8,10 +8,6 @@ function Applications() {
     const [error, setError] = useState("");
     const [activeFilter, setActiveFilter] = useState("All");
 
-    useEffect(() => {
-        loadApplications();
-    }, []);
-
     const loadApplications = async () => {
         setLoading(true);
         setError("");
@@ -42,6 +38,10 @@ function Applications() {
         }
     };
 
+    useEffect(() => {
+        loadApplications();
+    }, []);
+
     const filteredApplications = applications.filter((application) => {
         return activeFilter === "All" || application.status === activeFilter;
     });
@@ -54,6 +54,12 @@ function Applications() {
                     <p>Track and manage your project topic applications.</p>
                 </div>
             </div>
+
+            {error && (
+                <div style={{ padding: "10px 14px", background: "#fee2e2", color: "#b91c1c", borderRadius: "8px", marginBottom: "15px" }}>
+                    {error}
+                </div>
+            )}
 
             <div className="application-stats">
                 <div className="application-stat-card">

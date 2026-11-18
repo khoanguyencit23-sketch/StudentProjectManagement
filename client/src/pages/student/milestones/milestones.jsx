@@ -9,10 +9,6 @@ export default function Milestones() {
     const [error, setError] = useState("");
     const [activeFilter, setActiveFilter] = useState("All");
 
-    useEffect(() => {
-        fetchMilestones();
-    }, []);
-
     const fetchMilestones = async () => {
         setLoading(true);
         setError("");
@@ -53,6 +49,10 @@ export default function Milestones() {
             setLoading(false);
         }
     };
+
+    useEffect(() => {
+        fetchMilestones();
+    }, []);
 
     const filteredMilestones = milestones.filter((milestone) => {
         return activeFilter === "All" || milestone.status === activeFilter;

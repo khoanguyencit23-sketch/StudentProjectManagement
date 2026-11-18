@@ -10,10 +10,6 @@ export default function StudentDashboard() {
     const [milestones, setMilestones] = useState([]);
     const [loading, setLoading] = useState(true);
 
-    useEffect(() => {
-        loadData();
-    }, []);
-
     const loadData = async () => {
         setLoading(true);
         try {
@@ -41,6 +37,10 @@ export default function StudentDashboard() {
             setLoading(false);
         }
     };
+
+    useEffect(() => {
+        loadData();
+    }, []);
 
     const overdueCount = milestones.filter(m => new Date(m.deadline) < new Date()).length;
 

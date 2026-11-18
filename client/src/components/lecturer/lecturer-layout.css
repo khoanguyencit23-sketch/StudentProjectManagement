@@ -3,6 +3,8 @@
     display: flex;
     min-height: 100vh;
     background: #f1f5f9;
+    overflow-x: hidden;
+    max-width: 100vw;
 }
 
 .lecturer-sidebar {
@@ -95,6 +97,7 @@
 .lecturer-main {
     flex: 1;
     min-width: 0;
+    overflow-x: hidden;
 }
 
 .lecturer-topbar {
@@ -154,6 +157,8 @@
 
 .lecturer-page-content {
     padding: 28px;
+    max-width: 100%;
+    box-sizing: border-box;
 }
 
 @media (max-width: 900px) {

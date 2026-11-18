@@ -98,7 +98,7 @@ function Applications() {
                 reviewNotes: reviewNote.trim() || `Application ${newStatus.toLowerCase()} by lecturer.`,
             });
             await loadApplications();
-        } catch (err) {
+        } catch {
             // Local state fallback
             setApplications((prev) =>
                 prev.map((item) =>
