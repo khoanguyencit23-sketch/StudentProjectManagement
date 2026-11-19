@@ -18,6 +18,8 @@ public sealed class TopicRegistrationDto
 
     public string ProposalUrl { get; init; } = string.Empty;
 
+    public bool IsStudentProposal { get; init; }
+
     public RegistrationStatus Status { get; init; }
 
     public string? ReviewNotes { get; init; }

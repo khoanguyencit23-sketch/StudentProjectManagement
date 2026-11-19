@@ -22,62 +22,6 @@ namespace StudentProjectManagement.Data.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
-            modelBuilder.Entity("StudentProjectManagement.Models.UniversityEmailDomain", b =>
-                {
-                    b.HasOne("StudentProjectManagement.Models.University", "University")
-                        .WithMany("EmailDomains").HasForeignKey("UniversityId")
-                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
-                    b.Navigation("University");
-                });
-
-            modelBuilder.Entity("StudentProjectManagement.Models.OneTimePassword", b =>
-                {
-                    b.HasOne("StudentProjectManagement.Models.University", "University")
-                        .WithMany().HasForeignKey("UniversityId").OnDelete(DeleteBehavior.SetNull);
-                    b.HasOne("StudentProjectManagement.Models.User", "User")
-                        .WithMany("OneTimePasswords").HasForeignKey("UserId").OnDelete(DeleteBehavior.SetNull);
-                    b.Navigation("University");
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("StudentProjectManagement.Models.UserExternalLogin", b =>
-                {
-                    b.HasOne("StudentProjectManagement.Models.User", "User")
-                        .WithMany("ExternalLogins").HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade).IsRequired();
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("StudentProjectManagement.Models.AccountApprovalHistory", b =>
-                {
-                    b.HasOne("StudentProjectManagement.Models.User", "ActorUser")
-                        .WithMany().HasForeignKey("ActorUserId").OnDelete(DeleteBehavior.NoAction);
-                    b.HasOne("StudentProjectManagement.Models.User", "User")
-                        .WithMany("ApprovalHistory").HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
-                    b.Navigation("ActorUser");
-                    b.Navigation("User");
-                });
-
-            modelBuilder.Entity("StudentProjectManagement.Models.AuditLog", b =>
-                {
-                    b.HasOne("StudentProjectManagement.Models.User", "ActorUser")
-                        .WithMany().HasForeignKey("ActorUserId").OnDelete(DeleteBehavior.NoAction);
-                    b.Navigation("ActorUser");
-                });
-
-            modelBuilder.Entity("StudentProjectManagement.Models.User", b =>
-                {
-                    b.HasOne("StudentProjectManagement.Models.User", "ApprovedByUser")
-                        .WithMany().HasForeignKey("ApprovedByUserId")
-                        .OnDelete(DeleteBehavior.NoAction);
-                    b.HasOne("StudentProjectManagement.Models.University", "University")
-                        .WithMany("Users").HasForeignKey("UniversityId")
-                        .OnDelete(DeleteBehavior.Restrict);
-                    b.Navigation("ApprovedByUser");
-                    b.Navigation("University");
-                });
-
             modelBuilder.Entity("StudentProjectManagement.Models.CommitteeMember", b =>
                 {
                     b.Property<Guid>("Id")
@@ -560,6 +504,11 @@ namespace StudentProjectManagement.Data.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsStudentProposal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Major")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -567,6 +516,9 @@ namespace StudentProjectManagement.Data.Migrations
 
                     b.Property<int>("MaxSlots")
                         .HasColumnType("int");
+
+                    b.Property<Guid?>("ProposedByStudentId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<int>("Status")
                         .HasColumnType("int");
@@ -586,6 +538,8 @@ namespace StudentProjectManagement.Data.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ProposedByStudentId");
 
                     b.HasIndex("SupervisorId");
 
@@ -660,7 +614,7 @@ namespace StudentProjectManagement.Data.Migrations
                     b.Property<DateTimeOffset?>("RefreshTokenExpiresAt").HasColumnType("datetimeoffset");
                     b.Property<string>("RefreshTokenHash").HasMaxLength(64).HasColumnType("nvarchar(64)");
                     b.Property<string>("RequestedRole").HasMaxLength(50).HasColumnType("nvarchar(50)");
-                    b.Property<DateTimeOffset?>( "UpdatedAt").HasColumnType("datetimeoffset");
+                    b.Property<DateTimeOffset?>("UpdatedAt").HasColumnType("datetimeoffset");
                     b.Property<Guid?>("UpdatedBy").HasColumnType("uniqueidentifier");
                     b.Property<Guid?>("UniversityId").HasColumnType("uniqueidentifier");
                     b.HasKey("Id");
@@ -669,133 +623,6 @@ namespace StudentProjectManagement.Data.Migrations
                     b.HasIndex("NormalizedEmail").IsUnique();
                     b.HasIndex("UniversityId", "ApprovalStatus");
                     b.ToTable("Users", (string)null);
-                });
-
-            modelBuilder.Entity("StudentProjectManagement.Models.University", b =>
-                {
-                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
-                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
-                    b.Property<Guid?>("CreatedBy").HasColumnType("uniqueidentifier");
-                    b.Property<bool>("IsActive").ValueGeneratedOnAdd().HasColumnType("bit").HasDefaultValue(true);
-                    b.Property<bool>("IsDeleted").HasColumnType("bit");
-                    b.Property<string>("Name").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
-                    b.Property<DateTimeOffset?>("UpdatedAt").HasColumnType("datetimeoffset");
-                    b.Property<Guid?>("UpdatedBy").HasColumnType("uniqueidentifier");
-                    b.HasKey("Id");
-                    b.HasIndex("Name");
-                    b.ToTable("Universities", (string)null);
-                });
-
-            modelBuilder.Entity("StudentProjectManagement.Models.UniversityEmailDomain", b =>
-                {
-                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
-                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
-                    b.Property<Guid?>("CreatedBy").HasColumnType("uniqueidentifier");
-                    b.Property<string>("Domain").IsRequired().HasMaxLength(255).HasColumnType("nvarchar(255)");
-                    b.Property<bool>("IsActive").ValueGeneratedOnAdd().HasColumnType("bit").HasDefaultValue(true);
-                    b.Property<bool>("IsDeleted").HasColumnType("bit");
-                    b.Property<string>("NormalizedDomain").IsRequired().HasMaxLength(255).HasColumnType("nvarchar(255)");
-                    b.Property<DateTimeOffset?>("UpdatedAt").HasColumnType("datetimeoffset");
-                    b.Property<Guid?>("UpdatedBy").HasColumnType("uniqueidentifier");
-                    b.Property<Guid>("UniversityId").HasColumnType("uniqueidentifier");
-                    b.HasKey("Id");
-                    b.HasIndex("NormalizedDomain").IsUnique();
-                    b.HasIndex("UniversityId");
-                    b.ToTable("UniversityEmailDomains", (string)null);
-                });
-
-            modelBuilder.Entity("StudentProjectManagement.Models.OneTimePassword", b =>
-                {
-                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
-                    b.Property<string>("CodeHash").IsRequired().HasMaxLength(256).HasColumnType("nvarchar(256)");
-                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
-                    b.Property<Guid?>("CreatedBy").HasColumnType("uniqueidentifier");
-                    b.Property<DateTimeOffset?>("ConsumedAt").HasColumnType("datetimeoffset");
-                    b.Property<string>("Email").IsRequired().HasMaxLength(256).HasColumnType("nvarchar(256)");
-                    b.Property<DateTimeOffset>("ExpiresAt").HasColumnType("datetimeoffset");
-                    b.Property<int>("FailedAttempts").ValueGeneratedOnAdd().HasColumnType("int").HasDefaultValue(0);
-                    b.Property<bool>("IsDeleted").HasColumnType("bit");
-                    b.Property<DateTimeOffset?>("InvalidatedAt").HasColumnType("datetimeoffset");
-                    b.Property<int>("MaxAttempts").ValueGeneratedOnAdd().HasColumnType("int").HasDefaultValue(5);
-                    b.Property<string>("NormalizedEmail").IsRequired().HasMaxLength(256).HasColumnType("nvarchar(256)");
-                    b.Property<string>("Purpose").IsRequired().HasMaxLength(50).HasColumnType("nvarchar(50)");
-                    b.Property<DateTimeOffset>("ResendAvailableAt").HasColumnType("datetimeoffset");
-                    b.Property<DateTimeOffset?>("UpdatedAt").HasColumnType("datetimeoffset");
-                    b.Property<Guid?>("UpdatedBy").HasColumnType("uniqueidentifier");
-                    b.Property<Guid?>("UniversityId").HasColumnType("uniqueidentifier");
-                    b.Property<Guid?>("UserId").HasColumnType("uniqueidentifier");
-                    b.HasKey("Id");
-                    b.HasIndex("ExpiresAt");
-                    b.HasIndex("NormalizedEmail", "Purpose");
-                    b.HasIndex("UniversityId");
-                    b.HasIndex("UserId");
-                    b.ToTable("OneTimePasswords", (string)null);
-                });
-
-            modelBuilder.Entity("StudentProjectManagement.Models.UserExternalLogin", b =>
-                {
-                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
-                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
-                    b.Property<Guid?>("CreatedBy").HasColumnType("uniqueidentifier");
-                    b.Property<string>("Provider").IsRequired().HasMaxLength(50).HasColumnType("nvarchar(50)");
-                    b.Property<string>("ProviderEmail").IsRequired().HasMaxLength(256).HasColumnType("nvarchar(256)");
-                    b.Property<string>("ProviderSubject").IsRequired().HasMaxLength(255).HasColumnType("nvarchar(255)");
-                    b.Property<bool>("IsDeleted").HasColumnType("bit");
-                    b.Property<bool>("IsEmailVerified").HasColumnType("bit");
-                    b.Property<DateTimeOffset?>("LastUsedAt").HasColumnType("datetimeoffset");
-                    b.Property<DateTimeOffset?>("UpdatedAt").HasColumnType("datetimeoffset");
-                    b.Property<Guid?>("UpdatedBy").HasColumnType("uniqueidentifier");
-                    b.Property<Guid>("UserId").HasColumnType("uniqueidentifier");
-                    b.HasKey("Id");
-                    b.HasIndex("Provider", "ProviderSubject").IsUnique();
-                    b.HasIndex("UserId");
-                    b.ToTable("UserExternalLogins", (string)null);
-                });
-
-            modelBuilder.Entity("StudentProjectManagement.Models.AccountApprovalHistory", b =>
-                {
-                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
-                    b.Property<string>("Action").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
-                    b.Property<Guid?>("ActorUserId").HasColumnType("uniqueidentifier");
-                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
-                    b.Property<Guid?>("CreatedBy").HasColumnType("uniqueidentifier");
-                    b.Property<bool>("IsDeleted").HasColumnType("bit");
-                    b.Property<string>("NewApprovalStatus").HasMaxLength(30).HasColumnType("nvarchar(30)");
-                    b.Property<string>("NewRole").HasMaxLength(50).HasColumnType("nvarchar(50)");
-                    b.Property<string>("Notes").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
-                    b.Property<string>("PreviousApprovalStatus").HasMaxLength(30).HasColumnType("nvarchar(30)");
-                    b.Property<string>("PreviousRole").HasMaxLength(50).HasColumnType("nvarchar(50)");
-                    b.Property<string>("RejectionReason").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
-                    b.Property<string>("RequestedRole").HasMaxLength(50).HasColumnType("nvarchar(50)");
-                    b.Property<DateTimeOffset?>("UpdatedAt").HasColumnType("datetimeoffset");
-                    b.Property<Guid?>("UpdatedBy").HasColumnType("uniqueidentifier");
-                    b.Property<Guid>("UserId").HasColumnType("uniqueidentifier");
-                    b.HasKey("Id");
-                    b.HasIndex("ActorUserId");
-                    b.HasIndex("UserId", "CreatedAt");
-                    b.ToTable("AccountApprovalHistories", (string)null);
-                });
-
-            modelBuilder.Entity("StudentProjectManagement.Models.AuditLog", b =>
-                {
-                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
-                    b.Property<string>("Action").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
-                    b.Property<Guid?>("ActorUserId").HasColumnType("uniqueidentifier");
-                    b.Property<string>("AfterData").HasColumnType("nvarchar(max)");
-                    b.Property<string>("BeforeData").HasColumnType("nvarchar(max)");
-                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
-                    b.Property<Guid?>("CreatedBy").HasColumnType("uniqueidentifier");
-                    b.Property<Guid?>("EntityId").HasColumnType("uniqueidentifier");
-                    b.Property<string>("EntityName").IsRequired().HasMaxLength(150).HasColumnType("nvarchar(150)");
-                    b.Property<string>("IpAddress").HasMaxLength(64).HasColumnType("nvarchar(64)");
-                    b.Property<bool>("IsDeleted").HasColumnType("bit");
-                    b.Property<DateTimeOffset?>("UpdatedAt").HasColumnType("datetimeoffset");
-                    b.Property<Guid?>("UpdatedBy").HasColumnType("uniqueidentifier");
-                    b.Property<string>("UserAgent").HasMaxLength(512).HasColumnType("nvarchar(512)");
-                    b.HasKey("Id");
-                    b.HasIndex("ActorUserId", "CreatedAt");
-                    b.HasIndex("EntityName", "EntityId", "CreatedAt");
-                    b.ToTable("AuditLogs", (string)null);
                 });
 
             modelBuilder.Entity("StudentProjectManagement.Models.UserRoleAssignment", b =>
@@ -924,11 +751,18 @@ namespace StudentProjectManagement.Data.Migrations
 
             modelBuilder.Entity("StudentProjectManagement.Models.Topic", b =>
                 {
+                    b.HasOne("StudentProjectManagement.Models.User", "ProposedByStudent")
+                        .WithMany()
+                        .HasForeignKey("ProposedByStudentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("StudentProjectManagement.Models.User", "Supervisor")
                         .WithMany()
                         .HasForeignKey("SupervisorId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("ProposedByStudent");
 
                     b.Navigation("Supervisor");
                 });
@@ -1005,6 +839,193 @@ namespace StudentProjectManagement.Data.Migrations
 
             modelBuilder.Entity("StudentProjectManagement.Models.User", b =>
                 {
+                    b.Navigation("UserRoles");
+                });
+            modelBuilder.Entity("StudentProjectManagement.Models.University", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("CreatedBy").HasColumnType("uniqueidentifier");
+                    b.Property<bool>("IsActive").ValueGeneratedOnAdd().HasColumnType("bit").HasDefaultValue(true);
+                    b.Property<bool>("IsDeleted").HasColumnType("bit");
+                    b.Property<string>("Name").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<DateTimeOffset?>("UpdatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("UpdatedBy").HasColumnType("uniqueidentifier");
+                    b.HasKey("Id");
+                    b.HasIndex("Name");
+                    b.ToTable("Universities", (string)null);
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.UniversityEmailDomain", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("CreatedBy").HasColumnType("uniqueidentifier");
+                    b.Property<string>("Domain").IsRequired().HasMaxLength(255).HasColumnType("nvarchar(255)");
+                    b.Property<bool>("IsActive").ValueGeneratedOnAdd().HasColumnType("bit").HasDefaultValue(true);
+                    b.Property<bool>("IsDeleted").HasColumnType("bit");
+                    b.Property<string>("NormalizedDomain").IsRequired().HasMaxLength(255).HasColumnType("nvarchar(255)");
+                    b.Property<DateTimeOffset?>("UpdatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("UpdatedBy").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("UniversityId").HasColumnType("uniqueidentifier");
+                    b.HasKey("Id");
+                    b.HasIndex("NormalizedDomain").IsUnique();
+                    b.HasIndex("UniversityId");
+                    b.ToTable("UniversityEmailDomains", (string)null);
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.OneTimePassword", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<string>("CodeHash").IsRequired().HasMaxLength(256).HasColumnType("nvarchar(256)");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("CreatedBy").HasColumnType("uniqueidentifier");
+                    b.Property<DateTimeOffset?>("ConsumedAt").HasColumnType("datetimeoffset");
+                    b.Property<string>("Email").IsRequired().HasMaxLength(256).HasColumnType("nvarchar(256)");
+                    b.Property<DateTimeOffset>("ExpiresAt").HasColumnType("datetimeoffset");
+                    b.Property<int>("FailedAttempts").ValueGeneratedOnAdd().HasColumnType("int").HasDefaultValue(0);
+                    b.Property<bool>("IsDeleted").HasColumnType("bit");
+                    b.Property<DateTimeOffset?>("InvalidatedAt").HasColumnType("datetimeoffset");
+                    b.Property<int>("MaxAttempts").ValueGeneratedOnAdd().HasColumnType("int").HasDefaultValue(5);
+                    b.Property<string>("NormalizedEmail").IsRequired().HasMaxLength(256).HasColumnType("nvarchar(256)");
+                    b.Property<string>("Purpose").IsRequired().HasMaxLength(50).HasColumnType("nvarchar(50)");
+                    b.Property<DateTimeOffset>("ResendAvailableAt").HasColumnType("datetimeoffset");
+                    b.Property<DateTimeOffset?>("UpdatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("UpdatedBy").HasColumnType("uniqueidentifier");
+                    b.Property<Guid?>("UniversityId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid?>("UserId").HasColumnType("uniqueidentifier");
+                    b.HasKey("Id");
+                    b.HasIndex("ExpiresAt");
+                    b.HasIndex("NormalizedEmail", "Purpose");
+                    b.HasIndex("UniversityId");
+                    b.HasIndex("UserId");
+                    b.ToTable("OneTimePasswords", (string)null);
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.UserExternalLogin", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("CreatedBy").HasColumnType("uniqueidentifier");
+                    b.Property<string>("Provider").IsRequired().HasMaxLength(50).HasColumnType("nvarchar(50)");
+                    b.Property<string>("ProviderEmail").IsRequired().HasMaxLength(256).HasColumnType("nvarchar(256)");
+                    b.Property<string>("ProviderSubject").IsRequired().HasMaxLength(255).HasColumnType("nvarchar(255)");
+                    b.Property<bool>("IsDeleted").HasColumnType("bit");
+                    b.Property<bool>("IsEmailVerified").HasColumnType("bit");
+                    b.Property<DateTimeOffset?>("LastUsedAt").HasColumnType("datetimeoffset");
+                    b.Property<DateTimeOffset?>("UpdatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("UpdatedBy").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("UserId").HasColumnType("uniqueidentifier");
+                    b.HasKey("Id");
+                    b.HasIndex("Provider", "ProviderSubject").IsUnique();
+                    b.HasIndex("UserId");
+                    b.ToTable("UserExternalLogins", (string)null);
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.AccountApprovalHistory", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<string>("Action").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
+                    b.Property<Guid?>("ActorUserId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("CreatedBy").HasColumnType("uniqueidentifier");
+                    b.Property<bool>("IsDeleted").HasColumnType("bit");
+                    b.Property<string>("NewApprovalStatus").HasMaxLength(30).HasColumnType("nvarchar(30)");
+                    b.Property<string>("NewRole").HasMaxLength(50).HasColumnType("nvarchar(50)");
+                    b.Property<string>("Notes").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+                    b.Property<string>("PreviousApprovalStatus").HasMaxLength(30).HasColumnType("nvarchar(30)");
+                    b.Property<string>("PreviousRole").HasMaxLength(50).HasColumnType("nvarchar(50)");
+                    b.Property<string>("RejectionReason").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
+                    b.Property<string>("RequestedRole").HasMaxLength(50).HasColumnType("nvarchar(50)");
+                    b.Property<DateTimeOffset?>("UpdatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("UpdatedBy").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("UserId").HasColumnType("uniqueidentifier");
+                    b.HasKey("Id");
+                    b.HasIndex("ActorUserId");
+                    b.HasIndex("UserId", "CreatedAt");
+                    b.ToTable("AccountApprovalHistories", (string)null);
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.AuditLog", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<string>("Action").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<Guid?>("ActorUserId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("AfterData").HasColumnType("nvarchar(max)");
+                    b.Property<string>("BeforeData").HasColumnType("nvarchar(max)");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("CreatedBy").HasColumnType("uniqueidentifier");
+                    b.Property<Guid?>("EntityId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("EntityName").IsRequired().HasMaxLength(150).HasColumnType("nvarchar(150)");
+                    b.Property<string>("IpAddress").HasMaxLength(64).HasColumnType("nvarchar(64)");
+                    b.Property<bool>("IsDeleted").HasColumnType("bit");
+                    b.Property<DateTimeOffset?>("UpdatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("UpdatedBy").HasColumnType("uniqueidentifier");
+                    b.Property<string>("UserAgent").HasMaxLength(512).HasColumnType("nvarchar(512)");
+                    b.HasKey("Id");
+                    b.HasIndex("ActorUserId", "CreatedAt");
+                    b.HasIndex("EntityName", "EntityId", "CreatedAt");
+                    b.ToTable("AuditLogs", (string)null);
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.UniversityEmailDomain", b =>
+                {
+                    b.HasOne("StudentProjectManagement.Models.University", "University")
+                        .WithMany("EmailDomains").HasForeignKey("UniversityId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.Navigation("University");
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.OneTimePassword", b =>
+                {
+                    b.HasOne("StudentProjectManagement.Models.University", "University")
+                        .WithMany().HasForeignKey("UniversityId").OnDelete(DeleteBehavior.SetNull);
+                    b.HasOne("StudentProjectManagement.Models.User", "User")
+                        .WithMany("OneTimePasswords").HasForeignKey("UserId").OnDelete(DeleteBehavior.SetNull);
+                    b.Navigation("University");
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.UserExternalLogin", b =>
+                {
+                    b.HasOne("StudentProjectManagement.Models.User", "User")
+                        .WithMany("ExternalLogins").HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade).IsRequired();
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.AccountApprovalHistory", b =>
+                {
+                    b.HasOne("StudentProjectManagement.Models.User", "ActorUser")
+                        .WithMany().HasForeignKey("ActorUserId").OnDelete(DeleteBehavior.NoAction);
+                    b.HasOne("StudentProjectManagement.Models.User", "User")
+                        .WithMany("ApprovalHistory").HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.Navigation("ActorUser");
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.AuditLog", b =>
+                {
+                    b.HasOne("StudentProjectManagement.Models.User", "ActorUser")
+                        .WithMany().HasForeignKey("ActorUserId").OnDelete(DeleteBehavior.NoAction);
+                    b.Navigation("ActorUser");
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.User", b =>
+                {
+                    b.HasOne("StudentProjectManagement.Models.User", "ApprovedByUser")
+                        .WithMany().HasForeignKey("ApprovedByUserId")
+                        .OnDelete(DeleteBehavior.NoAction);
+                    b.HasOne("StudentProjectManagement.Models.University", "University")
+                        .WithMany("Users").HasForeignKey("UniversityId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                    b.Navigation("ApprovedByUser");
+                    b.Navigation("University");
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.User", b =>
+                {
                     b.Navigation("ApprovalHistory");
                     b.Navigation("ApprovedByUser");
                     b.Navigation("ExternalLogins");
@@ -1018,6 +1039,7 @@ namespace StudentProjectManagement.Data.Migrations
                     b.Navigation("EmailDomains");
                     b.Navigation("Users");
                 });
+
 #pragma warning restore 612, 618
         }
     }

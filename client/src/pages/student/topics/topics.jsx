@@ -1,6 +1,15 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { topicApi } from "../../../services/api";
 import "./topics.css";
+
+const emptyProposalForm = {
+  title: "",
+  description: "",
+  major: "Computer Science",
+  domain: "Web Development",
+  supervisorId: "",
+  proposalUrl: "",
+};
 
 function Topics() {
   const [topics, setTopics] = useState([]);
@@ -16,11 +25,22 @@ function Topics() {
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  const fetchTopics = async () => {
+  // State cho Propose Custom Topic Modal
+  const [showProposeModal, setShowProposeModal] = useState(false);
+  const [proposalData, setProposalData] = useState(emptyProposalForm);
+  const [proposalError, setProposalError] = useState("");
+  const [proposalSuccess, setProposalSuccess] = useState("");
+  const [proposing, setProposing] = useState(false);
+  const [supervisors, setSupervisors] = useState([]);
+  const [loadingSupervisors, setLoadingSupervisors] = useState(false);
+
+  const fetchTopics = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const params = {};
+      const params = {
+        pageSize: 100,
+      };
       if (department !== "All Departments") params.major = department;
       if (domain !== "All Domains") params.domain = domain;
       if (search.trim()) params.keyword = search.trim();
@@ -32,35 +52,39 @@ function Topics() {
           items.map((t) => ({
             id: t.id,
             title: t.title,
-            description: t.description,
+            description: t.description || "",
             category: t.domain || "General",
             department: t.major || "Computer Science",
             lecturer: t.supervisorName || "Assigned Lecturer",
-            members: `${t.currentSlots}/${t.maxSlots} Students`,
-            deadline: t.createdAt ? new Date(t.createdAt).toLocaleDateString() : "Open",
-            status: t.status === 0 || t.status === "OpenForRegistration" ? "Open" : "Closed",
+            currentSlots: t.currentSlots || 0,
+            maxSlots: t.maxSlots || 3,
+            members: `${t.currentSlots || 0}/${t.maxSlots || 3} Students`,
+            deadline: t.createdAt ? new Date(t.createdAt).toLocaleDateString("en-GB") : "Open",
+            status: (t.status === 2 || t.status === "OpenForRegistration" || t.status === "Open") ? "Open" : "Closed",
+            rawStatus: t.status,
           }))
         );
       } else {
         setTopics([]);
       }
     } catch (err) {
-      setError(err.response?.data?.message || "Unable to fetch topics from Backend.");
+      setError(err.response?.data?.message || err.message || "Unable to fetch topics from Backend.");
       setTopics([]);
     } finally {
       setLoading(false);
     }
-  };
+  }, [department, domain, search]);
 
   useEffect(() => {
     fetchTopics();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [department, domain]);
+  }, [fetchTopics]);
 
   const filteredTopics = topics.filter((topic) => {
     const matchSearch = topic.title
       .toLowerCase()
-      .includes(search.toLowerCase());
+      .includes(search.toLowerCase()) ||
+      topic.description.toLowerCase().includes(search.toLowerCase()) ||
+      topic.lecturer.toLowerCase().includes(search.toLowerCase());
 
     const matchDepartment =
       department === "All Departments" ||
@@ -90,17 +114,21 @@ function Topics() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (proposalUrl.trim()) {
-      try {
-        const url = new URL(proposalUrl);
-        if (!["http:", "https:"].includes(url.protocol)) {
-          setMessage("Please enter a valid HTTP or HTTPS URL.");
-          return;
-        }
-      } catch {
-        setMessage("Please enter a valid Proposal URL.");
+    const trimmedUrl = proposalUrl.trim();
+    if (!trimmedUrl) {
+      setMessage("Please enter a valid Proposal URL (e.g. Google Drive link).");
+      return;
+    }
+
+    try {
+      const url = new URL(trimmedUrl);
+      if (!["http:", "https:"].includes(url.protocol)) {
+        setMessage("Please enter a valid HTTP or HTTPS URL.");
         return;
       }
+    } catch {
+      setMessage("Please enter a valid Proposal URL (including https://).");
+      return;
     }
 
     setSubmitting(true);
@@ -108,17 +136,110 @@ function Topics() {
 
     try {
       await topicApi.applyTopic(selectedTopic.id, {
-        proposalUrl: proposalUrl.trim() || "https://example.com/proposal",
+        proposalUrl: trimmedUrl,
       });
       setMessage("Your application has been submitted successfully to the lecturer!");
       setTimeout(() => {
         handleClose();
+        fetchTopics();
       }, 1500);
     } catch (err) {
       const errMsg = err.response?.data?.message || err.message || "Failed to submit application.";
       setMessage(errMsg);
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const loadSupervisors = async () => {
+    setLoadingSupervisors(true);
+    try {
+      const res = await topicApi.getSupervisors();
+      const items = res.data?.data || res.data || [];
+      if (Array.isArray(items)) {
+        setSupervisors(items);
+        if (items.length > 0 && !proposalData.supervisorId) {
+          setProposalData((prev) => ({ ...prev, supervisorId: items[0].id }));
+        }
+      }
+    } catch (err) {
+      console.error("Failed to load supervisors:", err);
+    } finally {
+      setLoadingSupervisors(false);
+    }
+  };
+
+  const handleOpenProposeModal = () => {
+    setProposalData(emptyProposalForm);
+    setProposalError("");
+    setProposalSuccess("");
+    setShowProposeModal(true);
+    loadSupervisors();
+  };
+
+  const handleCloseProposeModal = () => {
+    setShowProposeModal(false);
+    setProposalData(emptyProposalForm);
+    setProposalError("");
+    setProposalSuccess("");
+  };
+
+  const handleProposalSubmit = async (e) => {
+    e.preventDefault();
+    setProposalError("");
+    setProposalSuccess("");
+
+    if (!proposalData.title.trim()) {
+      setProposalError("Please enter a topic title.");
+      return;
+    }
+    if (!proposalData.description.trim()) {
+      setProposalError("Please enter a topic description.");
+      return;
+    }
+    if (!proposalData.supervisorId) {
+      setProposalError("Please select a supervisor.");
+      return;
+    }
+
+    const trimmedUrl = proposalData.proposalUrl.trim();
+    if (!trimmedUrl) {
+      setProposalError("Please enter a valid Proposal URL.");
+      return;
+    }
+
+    try {
+      const url = new URL(trimmedUrl);
+      if (!["http:", "https:"].includes(url.protocol)) {
+        setProposalError("Please enter a valid HTTP or HTTPS URL.");
+        return;
+      }
+    } catch {
+      setProposalError("Please enter a valid Proposal URL (including https://).");
+      return;
+    }
+
+    setProposing(true);
+    try {
+      await topicApi.proposeTopic({
+        title: proposalData.title.trim(),
+        description: proposalData.description.trim(),
+        major: proposalData.major.trim(),
+        domain: proposalData.domain.trim(),
+        supervisorId: proposalData.supervisorId,
+        proposalUrl: trimmedUrl,
+      });
+
+      setProposalSuccess("Your topic proposal has been submitted successfully to the selected supervisor!");
+      setTimeout(() => {
+        handleCloseProposeModal();
+        fetchTopics();
+      }, 1500);
+    } catch (err) {
+      const errMsg = err.response?.data?.message || err.message || "Failed to submit topic proposal.";
+      setProposalError(errMsg);
+    } finally {
+      setProposing(false);
     }
   };
 
@@ -130,6 +251,13 @@ function Topics() {
           <h1>Browse Capstone Topics</h1>
           <p>Find the perfect topic for your graduation project.</p>
         </div>
+        <button
+          type="button"
+          className="topics-propose-button"
+          onClick={handleOpenProposeModal}
+        >
+          <span>＋</span> Propose Custom Topic
+        </button>
       </div>
 
       {/* Search and Filters */}
@@ -153,6 +281,7 @@ function Topics() {
           <option>Computer Science</option>
           <option>Electrical Engineering</option>
           <option>Software Engineering</option>
+          <option>Business Administration</option>
         </select>
 
         <select
@@ -164,6 +293,7 @@ function Topics() {
           <option>Web Development</option>
           <option>Internet of Things</option>
           <option>Cloud Computing</option>
+          <option>Data Science</option>
         </select>
 
         <button type="button" className="topics-search-button" onClick={fetchTopics}>
@@ -194,12 +324,18 @@ function Topics() {
                   {topic.category}
                 </span>
 
-                <span className="topic-status">
+                <span className={`topic-status ${topic.status.toLowerCase()}`}>
                   {topic.status}
                 </span>
               </div>
 
               <h3>{topic.title}</h3>
+
+              {topic.description && (
+                <p style={{ fontSize: "0.9rem", color: "#64748b", margin: "8px 0 12px", lineHeight: "1.4" }}>
+                  {topic.description}
+                </p>
+              )}
 
               <div className="topic-details">
                 <p>
@@ -214,7 +350,7 @@ function Topics() {
 
                 <p>
                   <span>◷</span>
-                  Due: {topic.deadline}
+                  Posted: {topic.deadline}
                 </p>
               </div>
 
@@ -223,8 +359,9 @@ function Topics() {
                   type="button"
                   className="topic-apply-button"
                   onClick={() => handleApply(topic)}
+                  disabled={topic.status !== "Open" || topic.currentSlots >= topic.maxSlots}
                 >
-                  Apply
+                  {topic.currentSlots >= topic.maxSlots ? "Full" : "Apply"}
                 </button>
               </div>
             </div>
@@ -250,7 +387,7 @@ function Topics() {
             <div className="apply-modal-header">
               <div>
                 <h2>Apply for Project</h2>
-                <p>Submit your application to the lecturer.</p>
+                <p>Submit your application to the supervisor.</p>
               </div>
 
               <button
@@ -266,13 +403,12 @@ function Topics() {
               <div className="apply-selected-topic">
                 <label>Selected Topic</label>
                 <h3>{selectedTopic.title}</h3>
-                <p>{selectedTopic.lecturer}</p>
+                <p>Supervisor: {selectedTopic.lecturer}</p>
               </div>
 
               <div className="apply-form-group">
                 <label htmlFor="proposalUrl">
-                  Proposal URL
-                  <span> (Optional)</span>
+                  Proposal URL *
                 </label>
 
                 <input
@@ -281,10 +417,11 @@ function Topics() {
                   placeholder="https://drive.google.com/..."
                   value={proposalUrl}
                   onChange={(e) => setProposalUrl(e.target.value)}
+                  required
                 />
 
                 <small>
-                  Paste your Google Drive link containing your project proposal.
+                  Paste your Google Drive link or document link containing your project proposal.
                 </small>
               </div>
 
@@ -296,15 +433,15 @@ function Topics() {
 
                 <textarea
                   id="applicationNote"
-                  rows="5"
-                  placeholder="Write a message to your lecturer..."
+                  rows="4"
+                  placeholder="Introduce yourself or leave a message to the supervisor..."
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                 />
               </div>
 
               {message && (
-                <p className="apply-message" style={{ color: message.includes("success") ? "green" : "red" }}>
+                <p className="apply-message" style={{ color: message.includes("successfully") ? "green" : "red" }}>
                   {message}
                 </p>
               )}
@@ -325,6 +462,186 @@ function Topics() {
                   disabled={submitting}
                 >
                   {submitting ? "Submitting..." : "Submit Application"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Propose Custom Topic Modal */}
+      {showProposeModal && (
+        <div
+          className="apply-modal-overlay"
+          onClick={handleCloseProposeModal}
+        >
+          <div
+            className="apply-modal"
+            style={{ maxWidth: "600px" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="apply-modal-header">
+              <div>
+                <h2>Propose Custom Topic</h2>
+                <p>Submit your own project topic idea and choose a supervisor.</p>
+              </div>
+
+              <button
+                type="button"
+                className="apply-modal-close"
+                onClick={handleCloseProposeModal}
+              >
+                &times;
+              </button>
+            </div>
+
+            <form onSubmit={handleProposalSubmit}>
+              <div className="apply-form-group">
+                <label htmlFor="propTitle">Topic Title *</label>
+                <input
+                  id="propTitle"
+                  type="text"
+                  placeholder="e.g. AI-powered Healthcare Diagnostic Assistant"
+                  value={proposalData.title}
+                  onChange={(e) => setProposalData({ ...proposalData, title: e.target.value })}
+                  required
+                />
+              </div>
+
+              <div className="apply-form-group">
+                <label htmlFor="propSupervisor">Select Supervisor (Lecturer) *</label>
+                <select
+                  id="propSupervisor"
+                  style={{
+                    width: "100%",
+                    height: "42px",
+                    padding: "0 10px",
+                    border: "1px solid #cbd5e1",
+                    borderRadius: "6px",
+                    background: "#ffffff",
+                    fontSize: "13px",
+                    color: "#334155"
+                  }}
+                  value={proposalData.supervisorId}
+                  onChange={(e) => setProposalData({ ...proposalData, supervisorId: e.target.value })}
+                  required
+                >
+                  <option value="" disabled>
+                    {loadingSupervisors ? "Loading supervisors..." : "-- Choose a Supervisor --"}
+                  </option>
+                  {supervisors.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.fullName} ({s.email}) {s.department ? `- ${s.department}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                <div className="apply-form-group">
+                  <label htmlFor="propMajor">Major / Department *</label>
+                  <select
+                    id="propMajor"
+                    style={{
+                      width: "100%",
+                      height: "42px",
+                      padding: "0 10px",
+                      border: "1px solid #cbd5e1",
+                      borderRadius: "6px",
+                      background: "#ffffff",
+                      fontSize: "13px",
+                      color: "#334155"
+                    }}
+                    value={proposalData.major}
+                    onChange={(e) => setProposalData({ ...proposalData, major: e.target.value })}
+                  >
+                    <option>Computer Science</option>
+                    <option>Electrical Engineering</option>
+                    <option>Software Engineering</option>
+                    <option>Business Administration</option>
+                  </select>
+                </div>
+
+                <div className="apply-form-group">
+                  <label htmlFor="propDomain">Domain *</label>
+                  <select
+                    id="propDomain"
+                    style={{
+                      width: "100%",
+                      height: "42px",
+                      padding: "0 10px",
+                      border: "1px solid #cbd5e1",
+                      borderRadius: "6px",
+                      background: "#ffffff",
+                      fontSize: "13px",
+                      color: "#334155"
+                    }}
+                    value={proposalData.domain}
+                    onChange={(e) => setProposalData({ ...proposalData, domain: e.target.value })}
+                  >
+                    <option>Web Development</option>
+                    <option>Artificial Intelligence</option>
+                    <option>Internet of Things</option>
+                    <option>Cloud Computing</option>
+                    <option>Data Science</option>
+                    <option>Cyber Security</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="apply-form-group">
+                <label htmlFor="propDesc">Topic Description *</label>
+                <textarea
+                  id="propDesc"
+                  rows="4"
+                  placeholder="Describe your project goals, scope, and key technologies..."
+                  value={proposalData.description}
+                  onChange={(e) => setProposalData({ ...proposalData, description: e.target.value })}
+                  required
+                />
+              </div>
+
+              <div className="apply-form-group">
+                <label htmlFor="propUrl">Proposal URL (Google Drive / Doc link) *</label>
+                <input
+                  id="propUrl"
+                  type="url"
+                  placeholder="https://drive.google.com/..."
+                  value={proposalData.proposalUrl}
+                  onChange={(e) => setProposalData({ ...proposalData, proposalUrl: e.target.value })}
+                  required
+                />
+                <small>Paste the link to your proposal document for the lecturer to review.</small>
+              </div>
+
+              {proposalError && (
+                <p className="apply-message" style={{ color: "red", marginTop: "10px" }}>
+                  {proposalError}
+                </p>
+              )}
+              {proposalSuccess && (
+                <p className="apply-message" style={{ color: "green", marginTop: "10px" }}>
+                  {proposalSuccess}
+                </p>
+              )}
+
+              <div className="apply-modal-actions">
+                <button
+                  type="button"
+                  className="apply-cancel-button"
+                  onClick={handleCloseProposeModal}
+                  disabled={proposing}
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="submit"
+                  className="apply-submit-button"
+                  style={{ background: "#2563eb", borderColor: "#2563eb" }}
+                  disabled={proposing}
+                >
+                  {proposing ? "Submitting Proposal..." : "Submit Proposal"}
                 </button>
               </div>
             </form>

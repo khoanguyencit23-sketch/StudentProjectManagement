@@ -7,7 +7,7 @@ using StudentProjectManagement.Data;
 namespace StudentProjectManagement.Data.Migrations;
 
 [DbContext(typeof(ApplicationDbContext))]
-[Migration("20261119100000_AccountAuthDatabaseFoundation")]
+[Migration("20261119120000_AccountAuthDatabaseFoundation")]
 public sealed partial class AccountAuthDatabaseFoundation : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)

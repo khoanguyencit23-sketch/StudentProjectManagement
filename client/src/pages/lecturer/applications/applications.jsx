@@ -1,35 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { topicApi } from "../../../services/api";
 import "./applications.css";
-
-const defaultApplications = [
-    {
-        id: "1",
-        topicId: "t1",
-        studentName: "Nguyen Trong Hieu",
-        studentId: "2331200026",
-        email: "hieu.nguyen@eiu.edu.vn",
-        topic: "AI-based Student Recommendation System",
-        category: "Artificial Intelligence",
-        submittedDate: "17/11/2026",
-        status: "Pending",
-        proposalUrl: "https://drive.google.com/",
-        note: "I am interested in Artificial Intelligence and would like to develop this project to improve my practical skills.",
-    },
-    {
-        id: "2",
-        topicId: "t1",
-        studentName: "Tran Minh Anh",
-        studentId: "2331200018",
-        email: "anh.tran@eiu.edu.vn",
-        topic: "AI-based Student Recommendation System",
-        category: "Artificial Intelligence",
-        submittedDate: "16/11/2026",
-        status: "Approved",
-        proposalUrl: "https://drive.google.com/",
-        note: "I have experience with Python and machine learning.",
-    },
-];
 
 function Applications() {
     const [applications, setApplications] = useState([]);
@@ -38,13 +9,16 @@ function Applications() {
     const [search, setSearch] = useState("");
     const [selectedApplication, setSelectedApplication] = useState(null);
     const [reviewNote, setReviewNote] = useState("");
+    const [submitting, setSubmitting] = useState(false);
+    const [error, setError] = useState("");
 
-    const loadApplications = async () => {
+    const loadApplications = useCallback(async () => {
         setLoading(true);
+        setError("");
         try {
             const res = await topicApi.getAllApplications();
             const items = res.data?.data || res.data || [];
-            if (Array.isArray(items) && items.length > 0) {
+            if (Array.isArray(items)) {
                 setApplications(
                     items.map((app) => ({
                         id: app.id,
@@ -54,27 +28,28 @@ function Applications() {
                         email: app.studentEmail || "",
                         topic: app.topicTitle || "Topic",
                         category: "Computer Science",
-                        submittedDate: app.createdAt ? new Date(app.createdAt).toLocaleDateString() : "N/A",
+                        submittedDate: app.createdAt ? new Date(app.createdAt).toLocaleDateString("en-GB") : "N/A",
                         status: app.status === 1 || app.status === "Approved" ? "Approved"
                               : app.status === 2 || app.status === "Rejected" ? "Rejected" : "Pending",
+                        isStudentProposal: app.isStudentProposal ?? false,
                         proposalUrl: app.proposalUrl || "",
                         note: app.reviewNotes || "",
                     }))
                 );
             } else {
-                setApplications(defaultApplications);
+                setApplications([]);
             }
         } catch (err) {
-            console.warn("Could not fetch lecturer applications, fallback:", err.message);
-            setApplications(defaultApplications);
+            setError(err.response?.data?.message || err.message || "Could not fetch applications from backend.");
+            setApplications([]);
         } finally {
             setLoading(false);
         }
-    };
+    }, []);
 
     useEffect(() => {
         loadApplications();
-    }, []);
+    }, [loadApplications]);
 
     const filteredApplications = applications.filter((application) => {
         const matchStatus =
@@ -92,22 +67,20 @@ function Applications() {
 
     const handleStatusChange = async (app, newStatus) => {
         const statusCode = newStatus === "Approved" ? 1 : newStatus === "Rejected" ? 2 : 0;
+        setSubmitting(true);
         try {
             await topicApi.reviewRegistration(app.topicId, app.id, {
                 status: statusCode,
-                reviewNotes: reviewNote.trim() || `Application ${newStatus.toLowerCase()} by lecturer.`,
+                reviewNotes: reviewNote.trim() || `Application ${newStatus.toLowerCase()} by lecturer/supervisor.`,
             });
             await loadApplications();
-        } catch {
-            // Local state fallback
-            setApplications((prev) =>
-                prev.map((item) =>
-                    item.id === app.id ? { ...item, status: newStatus } : item
-                )
-            );
+            setSelectedApplication(null);
+            setReviewNote("");
+        } catch (err) {
+            alert(err.response?.data?.message || err.message || `Failed to ${newStatus.toLowerCase()} application.`);
+        } finally {
+            setSubmitting(false);
         }
-        setSelectedApplication(null);
-        setReviewNote("");
     };
 
     const getCount = (status) => {
@@ -125,6 +98,12 @@ function Applications() {
                 </div>
             </div>
 
+            {error && (
+                <div style={{ padding: "12px 16px", background: "#fee2e2", color: "#b91c1c", borderRadius: "8px", marginBottom: "20px" }}>
+                    {error}
+                </div>
+            )}
+
             {/* Statistics */}
             <div className="application-stats">
                 <div className="application-stat-card">
@@ -134,17 +113,17 @@ function Applications() {
 
                 <div className="application-stat-card">
                     <span>Pending Review</span>
-                    <h2>{getCount("Pending")}</h2>
+                    <h2>{loading ? "..." : getCount("Pending")}</h2>
                 </div>
 
                 <div className="application-stat-card">
                     <span>Approved</span>
-                    <h2>{getCount("Approved")}</h2>
+                    <h2>{loading ? "..." : getCount("Approved")}</h2>
                 </div>
 
                 <div className="application-stat-card">
                     <span>Rejected</span>
-                    <h2>{getCount("Rejected")}</h2>
+                    <h2>{loading ? "..." : getCount("Rejected")}</h2>
                 </div>
             </div>
 
@@ -216,7 +195,26 @@ function Applications() {
                                     </td>
                                     <td>
                                         <div className="application-topic">
-                                            <strong>{app.topic}</strong>
+                                            <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                                                <strong>{app.topic}</strong>
+                                                {app.isStudentProposal && (
+                                                    <span
+                                                        style={{
+                                                            fontSize: "10px",
+                                                            fontWeight: "700",
+                                                            padding: "2px 7px",
+                                                            borderRadius: "4px",
+                                                            backgroundColor: "#fef3c7",
+                                                            color: "#b45309",
+                                                            border: "1px solid #fde68a",
+                                                            display: "inline-block"
+                                                        }}
+                                                        title="Student proposed topic"
+                                                    >
+                                                        Student Proposal
+                                                    </span>
+                                                )}
+                                            </div>
                                             <span>{app.category}</span>
                                         </div>
                                     </td>
@@ -255,7 +253,7 @@ function Applications() {
             {selectedApplication && (
                 <div
                     className="application-modal-overlay"
-                    onClick={() => setSelectedApplication(null)}
+                    onClick={() => !submitting && setSelectedApplication(null)}
                 >
                     <div
                         className="application-detail-modal"
@@ -268,7 +266,8 @@ function Applications() {
                             </div>
                             <button
                                 type="button"
-                                onClick={() => setSelectedApplication(null)}
+                                onClick={() => !submitting && setSelectedApplication(null)}
+                                disabled={submitting}
                             >
                                 ×
                             </button>
@@ -288,7 +287,24 @@ function Applications() {
 
                             <div className="application-detail-group">
                                 <label>Applied Topic</label>
-                                <p>{selectedApplication.topic}</p>
+                                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginTop: "4px" }}>
+                                    <p style={{ margin: 0 }}>{selectedApplication.topic}</p>
+                                    {selectedApplication.isStudentProposal && (
+                                        <span
+                                            style={{
+                                                fontSize: "11px",
+                                                fontWeight: "700",
+                                                padding: "2px 8px",
+                                                borderRadius: "4px",
+                                                backgroundColor: "#fef3c7",
+                                                color: "#b45309",
+                                                border: "1px solid #fde68a"
+                                            }}
+                                        >
+                                            Student Proposal
+                                        </span>
+                                    )}
+                                </div>
                             </div>
 
                             <div className="application-detail-group">
@@ -310,14 +326,14 @@ function Applications() {
                             </div>
 
                             <div className="application-detail-group">
-                                <label>Student Note / Statement</label>
+                                <label>Previous Notes / Remarks</label>
                                 <p className="application-note">
-                                    {selectedApplication.note || "No statement provided."}
+                                    {selectedApplication.note || "No notes recorded."}
                                 </p>
                             </div>
 
                             <div className="application-detail-group">
-                                <label>Review Note / Feedback</label>
+                                <label>Review Note / Feedback *</label>
                                 <textarea
                                     rows="3"
                                     style={{
@@ -332,6 +348,7 @@ function Applications() {
                                     placeholder="Enter your comments or reason for approval / rejection..."
                                     value={reviewNote}
                                     onChange={(e) => setReviewNote(e.target.value)}
+                                    disabled={submitting}
                                 />
                             </div>
 
@@ -342,8 +359,9 @@ function Applications() {
                                         handleStatusChange(selectedApplication, "Rejected")
                                     }
                                     type="button"
+                                    disabled={submitting}
                                 >
-                                    Reject Application
+                                    {submitting ? "Processing..." : "Reject"}
                                 </button>
                                 <button
                                     className="application-approve-button"
@@ -351,8 +369,9 @@ function Applications() {
                                         handleStatusChange(selectedApplication, "Approved")
                                     }
                                     type="button"
+                                    disabled={submitting}
                                 >
-                                    Approve Application
+                                    {submitting ? "Processing..." : "Approve"}
                                 </button>
                             </div>
                         </div>

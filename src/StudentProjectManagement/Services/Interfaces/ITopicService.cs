@@ -17,6 +17,10 @@ public interface ITopicService
 
     Task<TopicRegistrationDto> ApplyTopicAsync(Guid topicId, ApplyTopicRequest request, CancellationToken cancellationToken = default);
 
+    Task<TopicRegistrationDto> ProposeTopicAsync(ProposeTopicRequest request, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyCollection<LecturerOptionDto>> GetLecturersAsync(CancellationToken cancellationToken = default);
+
     Task<IReadOnlyCollection<TopicRegistrationDto>> GetTopicRegistrationsAsync(Guid topicId, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyCollection<TopicRegistrationDto>> GetMyApplicationsAsync(CancellationToken cancellationToken = default);

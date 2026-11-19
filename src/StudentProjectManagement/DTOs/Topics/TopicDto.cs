@@ -26,6 +26,12 @@ public sealed class TopicDto
 
     public string SupervisorName { get; init; } = string.Empty;
 
+    public bool IsStudentProposal { get; init; }
+
+    public Guid? ProposedByStudentId { get; init; }
+
+    public string? ProposedByStudentName { get; init; }
+
     public DateTimeOffset CreatedAt { get; init; }
 
     public DateTimeOffset? UpdatedAt { get; init; }

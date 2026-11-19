@@ -22,5 +22,11 @@ public sealed class Topic : BaseEntity
 
     public User? Supervisor { get; set; }
 
+    public bool IsStudentProposal { get; set; } = false;
+
+    public Guid? ProposedByStudentId { get; set; }
+
+    public User? ProposedByStudent { get; set; }
+
     public ICollection<TopicRegistration> Registrations { get; set; } = new List<TopicRegistration>();
 }
