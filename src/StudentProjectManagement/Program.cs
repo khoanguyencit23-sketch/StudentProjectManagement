@@ -45,6 +45,7 @@ builder.Services.AddScoped<IGradingService, GradingService>();
 builder.Services.AddScoped<IStatisticsService, StatisticsService>();
 builder.Services.AddScoped<IDefenseScheduleService, DefenseScheduleService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
+builder.Services.AddScoped<IAccountApprovalService, AccountApprovalService>();
 builder.Services.AddScoped<IDepartmentService, DepartmentService>();
 builder.Services.AddSingleton(TimeProvider.System);
 
