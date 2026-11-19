@@ -204,9 +204,9 @@ function Login() {
                         )}
 
                         <div className="login-forgot">
-                            <a href="#forgot-password">
+                            <Link to="/account/password">
                                 Forgot password?
-                            </a>
+                            </Link>
                         </div>
 
                         <button type="submit" disabled={loading}>
