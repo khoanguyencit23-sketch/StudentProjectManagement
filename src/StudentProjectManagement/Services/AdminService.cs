@@ -10,10 +10,12 @@ public sealed class AdminService : IAdminService
 {
     private const int BCryptWorkFactor = 12;
     private readonly ApplicationDbContext _context;
+    private readonly ICurrentUserService _currentUser;
 
-    public AdminService(ApplicationDbContext context)
+    public AdminService(ApplicationDbContext context, ICurrentUserService currentUser)
     {
         _context = context;
+        _currentUser = currentUser;
     }
 
     public async Task<IReadOnlyCollection<UserDto>> GetUsersAsync(
@@ -103,7 +105,7 @@ public sealed class AdminService : IAdminService
         user.Department = request.Department?.Trim();
         user.IsActive = request.IsActive;
 
-        // Cập nhật role nếu thay đổi
+        // Role changes are administrator decisions and must be retained in history.
         var currentRole = user.UserRoles.FirstOrDefault()?.Role.Name;
         if (!string.Equals(currentRole, request.Role, StringComparison.OrdinalIgnoreCase))
         {
@@ -112,10 +114,25 @@ public sealed class AdminService : IAdminService
 
             _context.UserRoles.RemoveRange(user.UserRoles);
             user.UserRoles.Clear();
-            user.UserRoles.Add(new UserRoleAssignment
+            user.UserRoles.Add(new UserRoleAssignment { UserId = user.Id, RoleId = targetRole.Id });
+            _context.AccountApprovalHistories.Add(new AccountApprovalHistory
             {
                 UserId = user.Id,
-                RoleId = targetRole.Id
+                ActorUserId = _currentUser.UserId,
+                Action = ApprovalHistoryAction.RoleChanged,
+                PreviousRole = currentRole,
+                NewRole = targetRole.Name,
+                RequestedRole = user.RequestedRole,
+                Notes = "System role changed by administrator."
+            });
+            _context.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = _currentUser.UserId,
+                Action = "ACCOUNT_ROLE_CHANGED",
+                EntityName = "User",
+                EntityId = user.Id,
+                BeforeData = System.Text.Json.JsonSerializer.Serialize(new { Role = currentRole }),
+                AfterData = System.Text.Json.JsonSerializer.Serialize(new { Role = targetRole.Name })
             });
         }
 
@@ -132,7 +149,22 @@ public sealed class AdminService : IAdminService
             .FirstOrDefaultAsync(u => u.Id == id, cancellationToken)
             ?? throw new KeyNotFoundException($"User with ID '{id}' was not found.");
 
-        user.IsActive = !user.IsActive;
+        var previousStatus = user.AccountStatus;
+        user.AccountStatus = user.IsActive ? AccountStatus.Locked : AccountStatus.Active;
+        if (user.AccountStatus == AccountStatus.Locked)
+        {
+            user.RefreshTokenHash = null;
+            user.RefreshTokenExpiresAt = null;
+        }
+        _context.AuditLogs.Add(new AuditLog
+        {
+            ActorUserId = _currentUser.UserId,
+            Action = user.AccountStatus == AccountStatus.Locked ? "ACCOUNT_LOCKED" : "ACCOUNT_UNLOCKED",
+            EntityName = "User",
+            EntityId = user.Id,
+            BeforeData = System.Text.Json.JsonSerializer.Serialize(new { AccountStatus = previousStatus.ToString() }),
+            AfterData = System.Text.Json.JsonSerializer.Serialize(new { AccountStatus = user.AccountStatus.ToString() })
+        });
         await _context.SaveChangesAsync(cancellationToken);
 
         return MapToDto(user);
