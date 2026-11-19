@@ -33,6 +33,9 @@ export default function ProtectedRoute({ children, allowedRoles }) {
             if (userRole === "admin") return <Navigate to="/admin/dashboard" replace />;
             if (userRole === "lecturer") return <Navigate to="/lecturer/dashboard" replace />;
             if (userRole === "student") return <Navigate to="/student/dashboard" replace />;
+            if (userRole === "pending" || userRole === "rejected") {
+                return <Navigate to="/account/status" replace />;
+            }
             return <Navigate to="/" replace />;
         }
     }
