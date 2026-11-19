@@ -9,13 +9,45 @@ namespace StudentProjectManagement.Controller;
 public sealed class AuthController : BaseApiController
 {
     private readonly IAuthService _authService;
+    private readonly IRegistrationService _registrationService;
 
     public AuthController(
         ICurrentUserService currentUserService,
         ILogger<AuthController> logger,
-        IAuthService authService) : base(currentUserService, logger)
+        IAuthService authService,
+        IRegistrationService registrationService) : base(currentUserService, logger)
     {
         _authService = authService;
+        _registrationService = registrationService;
+    }
+
+    [AllowAnonymous]
+    [HttpPost("register/send-otp")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> SendRegistrationOtp(
+        [FromBody] SendRegistrationOtpRequest request,
+        CancellationToken cancellationToken)
+    {
+        return await ExecuteAsync(
+            () => _registrationService.SendRegistrationOtpAsync(request, cancellationToken),
+            "Verification code sent. Please check your university email.");
+    }
+
+    [AllowAnonymous]
+    [HttpPost("register/verify")]
+    [ProducesResponseType(StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> VerifyRegistrationOtp(
+        [FromBody] VerifyRegistrationOtpRequest request,
+        CancellationToken cancellationToken)
+    {
+        return await ExecuteAsync(
+            () => _registrationService.VerifyRegistrationOtpAsync(request, cancellationToken),
+            "Email verified and registration completed. Your account is pending administrator approval.",
+            created: true);
     }
 
     [AllowAnonymous]
@@ -30,21 +62,6 @@ public sealed class AuthController : BaseApiController
             () => _authService.LoginAsync(request, cancellationToken),
             "Login successful.",
             unauthorizedStatusCode: StatusCodes.Status401Unauthorized);
-    }
-
-    [AllowAnonymous]
-    [HttpPost("register")]
-    [ProducesResponseType(StatusCodes.Status201Created)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> Register(
-        [FromBody] RegisterRequest request,
-        CancellationToken cancellationToken)
-    {
-        return await ExecuteAsync(
-            () => _authService.RegisterAsync(request, cancellationToken),
-            "Student account registered successfully.",
-            created: true);
     }
 
     [AllowAnonymous]
@@ -68,9 +85,7 @@ public sealed class AuthController : BaseApiController
     public async Task<IActionResult> Logout(CancellationToken cancellationToken)
     {
         if (CurrentUser.UserId is not Guid userId)
-        {
             return UnauthorizedResponse("The access token does not contain a valid user ID.");
-        }
 
         return await ExecuteAsync(
             () => _authService.RevokeRefreshTokenAsync(userId, cancellationToken),

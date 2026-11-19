@@ -1,0 +1,395 @@
+using System.ComponentModel.DataAnnotations;
+using System.Data;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Options;
+using StudentProjectManagement.Data;
+using StudentProjectManagement.DTOs.Auth;
+using StudentProjectManagement.Models;
+using StudentProjectManagement.Services.Interfaces;
+
+namespace StudentProjectManagement.Services;
+
+/// <summary>
+/// Handles the email registration challenge. A User row is created only after a valid OTP.
+/// The requested Student/Lecturer role is stored as RequestedRole and is not granted here.
+/// </summary>
+public sealed class RegistrationService : IRegistrationService
+{
+    private const int BcryptWorkFactor = 12;
+
+    private readonly ApplicationDbContext _dbContext;
+    private readonly IEmailSender _emailSender;
+    private readonly OtpOptions _options;
+    private readonly TimeProvider _timeProvider;
+    private readonly byte[] _hashKey;
+
+    public RegistrationService(
+        ApplicationDbContext dbContext,
+        IEmailSender emailSender,
+        IOptions<OtpOptions> options,
+        TimeProvider timeProvider)
+    {
+        _dbContext = dbContext;
+        _emailSender = emailSender;
+        _options = options.Value;
+        _timeProvider = timeProvider;
+
+        if (_options.Length != 6 ||
+            _options.ExpirationMinutes <= 0 ||
+            _options.MaxAttempts <= 0 ||
+            _options.ResendIntervalSeconds <= 0)
+        {
+            throw new InvalidOperationException("OTP configuration contains invalid values.");
+        }
+
+        if (Encoding.UTF8.GetByteCount(_options.HashKey ?? string.Empty) < 32)
+        {
+            throw new InvalidOperationException("Otp:HashKey must contain at least 32 UTF-8 bytes.");
+        }
+
+        _hashKey = Encoding.UTF8.GetBytes(_options.HashKey);
+    }
+
+    public async Task<RegistrationOtpSentResponse> SendRegistrationOtpAsync(
+        SendRegistrationOtpRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var fullName = ValidateFullName(request.FullName);
+        var email = ValidateEmail(request.Email);
+        var normalizedEmail = NormalizeEmail(email);
+        var requestedRole = ValidateRequestedRole(request.RequestedRole);
+        ValidatePassword(request.Password);
+
+        var university = await LoadActiveUniversityAsync(request.UniversityId, cancellationToken);
+        ValidateInstitutionalEmail(email, university);
+
+        var alreadyRegistered = await _dbContext.Users.AnyAsync(
+            x => x.NormalizedEmail == normalizedEmail,
+            cancellationToken);
+
+        if (alreadyRegistered)
+        {
+            throw new InvalidOperationException("This email is already registered.");
+        }
+
+        var now = _timeProvider.GetUtcNow();
+        var code = GenerateOtp();
+        var challenge = new OneTimePassword
+        {
+            UniversityId = university.Id,
+            Email = email,
+            NormalizedEmail = normalizedEmail,
+            Purpose = OtpPurpose.RegistrationEmailVerification,
+            CodeHash = HashOtp(normalizedEmail, OtpPurpose.RegistrationEmailVerification, code),
+            ExpiresAt = now.AddMinutes(_options.ExpirationMinutes),
+            FailedAttempts = 0,
+            MaxAttempts = _options.MaxAttempts,
+            ResendAvailableAt = now.AddSeconds(_options.ResendIntervalSeconds)
+        };
+
+        await using (var transaction = await BeginSerializableTransactionIfRelationalAsync(cancellationToken))
+        {
+            var latestChallenge = await _dbContext.OneTimePasswords
+                .Where(x => x.NormalizedEmail == normalizedEmail &&
+                            x.Purpose == OtpPurpose.RegistrationEmailVerification)
+                .OrderByDescending(x => x.CreatedAt)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (latestChallenge is not null && latestChallenge.ResendAvailableAt > now)
+            {
+                var remainingSeconds = Math.Max(
+                    1,
+                    (int)Math.Ceiling((latestChallenge.ResendAvailableAt - now).TotalSeconds));
+                throw new InvalidOperationException(
+                    $"Please wait {remainingSeconds} second(s) before requesting another OTP.");
+            }
+
+            var previousChallenges = await _dbContext.OneTimePasswords
+                .Where(x => x.NormalizedEmail == normalizedEmail &&
+                            x.Purpose == OtpPurpose.RegistrationEmailVerification &&
+                            x.ConsumedAt == null &&
+                            x.InvalidatedAt == null)
+                .ToListAsync(cancellationToken);
+
+            foreach (var previous in previousChallenges)
+            {
+                previous.InvalidatedAt = now;
+            }
+
+            _dbContext.OneTimePasswords.Add(challenge);
+            await _dbContext.SaveChangesAsync(cancellationToken);
+            await CommitIfRelationalAsync(transaction, cancellationToken);
+        }
+
+        try
+        {
+            var body =
+                $"Your Student Project Management registration verification code is: {code}\n\n" +
+                $"This code expires in {_options.ExpirationMinutes} minutes and can be used once. " +
+                "Do not share this code with anyone. If you did not request this code, you can ignore this email.";
+
+            await _emailSender.SendEmailAsync(
+                email,
+                "Verify your university email",
+                body,
+                cancellationToken);
+        }
+        catch
+        {
+            // Do not leave a code usable when delivery failed. Allow an immediate retry.
+            challenge.InvalidatedAt = _timeProvider.GetUtcNow();
+            challenge.ResendAvailableAt = _timeProvider.GetUtcNow();
+            await _dbContext.SaveChangesAsync(CancellationToken.None);
+            throw;
+        }
+
+        return new RegistrationOtpSentResponse
+        {
+            Email = email,
+            ExpiresAt = challenge.ExpiresAt,
+            ResendAvailableAt = challenge.ResendAvailableAt,
+            OtpLength = _options.Length
+        };
+    }
+
+    public async Task<RegistrationCompletedResponse> VerifyRegistrationOtpAsync(
+        VerifyRegistrationOtpRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var fullName = ValidateFullName(request.FullName);
+        var email = ValidateEmail(request.Email);
+        var normalizedEmail = NormalizeEmail(email);
+        var requestedRole = ValidateRequestedRole(request.RequestedRole);
+        ValidatePassword(request.Password);
+
+        var university = await LoadActiveUniversityAsync(request.UniversityId, cancellationToken);
+        ValidateInstitutionalEmail(email, university);
+
+        var now = _timeProvider.GetUtcNow();
+        RegistrationCompletedResponse? completedResponse = null;
+        string? validationError = null;
+
+        await using (var transaction = await BeginSerializableTransactionIfRelationalAsync(cancellationToken))
+        {
+            var challenge = await _dbContext.OneTimePasswords
+                .Where(x => x.NormalizedEmail == normalizedEmail &&
+                            x.UniversityId == university.Id &&
+                            x.Purpose == OtpPurpose.RegistrationEmailVerification &&
+                            x.ConsumedAt == null &&
+                            x.InvalidatedAt == null)
+                .OrderByDescending(x => x.CreatedAt)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (challenge is null)
+            {
+                validationError = "The OTP is invalid, expired, or has already been used.";
+            }
+            else if (challenge.ExpiresAt <= now)
+            {
+                challenge.InvalidatedAt = now;
+                await _dbContext.SaveChangesAsync(cancellationToken);
+                validationError = "The OTP has expired. Request a new code.";
+            }
+            else if (challenge.FailedAttempts >= challenge.MaxAttempts)
+            {
+                challenge.InvalidatedAt = now;
+                await _dbContext.SaveChangesAsync(cancellationToken);
+                validationError = "The OTP has been locked. Request a new code.";
+            }
+            else if (!IsOtpValid(normalizedEmail, OtpPurpose.RegistrationEmailVerification,
+                         request.Otp, challenge.CodeHash))
+            {
+                challenge.FailedAttempts++;
+                if (challenge.FailedAttempts >= challenge.MaxAttempts)
+                {
+                    challenge.InvalidatedAt = now;
+                }
+
+                await _dbContext.SaveChangesAsync(cancellationToken);
+                validationError = challenge.FailedAttempts >= challenge.MaxAttempts
+                    ? "The maximum number of incorrect OTP attempts has been reached. Request a new code."
+                    : "The OTP is incorrect.";
+            }
+            else if (await _dbContext.Users.AnyAsync(
+                         x => x.NormalizedEmail == normalizedEmail,
+                         cancellationToken))
+            {
+                challenge.InvalidatedAt = now;
+                await _dbContext.SaveChangesAsync(cancellationToken);
+                validationError = "This email is already registered.";
+            }
+            else
+            {
+                var user = new User
+                {
+                    FullName = fullName,
+                    Email = email,
+                    NormalizedEmail = normalizedEmail,
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password, BcryptWorkFactor),
+                    EmailVerificationStatus = EmailVerificationStatus.Verified,
+                    ApprovalStatus = ApprovalStatus.Pending,
+                    AccountStatus = AccountStatus.Active,
+                    RequestedRole = requestedRole,
+                    UniversityId = university.Id
+                };
+
+                challenge.ConsumedAt = now;
+                _dbContext.Users.Add(user);
+                await _dbContext.SaveChangesAsync(cancellationToken);
+
+                completedResponse = new RegistrationCompletedResponse
+                {
+                    UserId = user.Id,
+                    FullName = user.FullName,
+                    Email = user.Email,
+                    RequestedRole = requestedRole,
+                    EmailVerificationStatus = user.EmailVerificationStatus.ToString(),
+                    ApprovalStatus = user.ApprovalStatus.ToString(),
+                    AccountStatus = user.AccountStatus.ToString()
+                };
+            }
+
+            await CommitIfRelationalAsync(transaction, cancellationToken);
+        }
+
+        if (validationError is not null)
+        {
+            if (validationError.Contains("already registered", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(validationError);
+            }
+
+            throw new ArgumentException(validationError, nameof(request.Otp));
+        }
+
+        return completedResponse
+            ?? throw new InvalidOperationException("Registration could not be completed.");
+    }
+
+    private async Task<University> LoadActiveUniversityAsync(
+        Guid universityId,
+        CancellationToken cancellationToken)
+    {
+        if (universityId == Guid.Empty)
+        {
+            throw new ArgumentException("A university must be selected.", nameof(universityId));
+        }
+
+        var university = await _dbContext.Universities
+            .Include(x => x.EmailDomains)
+            .SingleOrDefaultAsync(x => x.Id == universityId && x.IsActive, cancellationToken);
+
+        return university
+            ?? throw new ArgumentException("The selected university is unavailable for registration.", nameof(universityId));
+    }
+
+    private static void ValidateInstitutionalEmail(string email, University university)
+    {
+        var atIndex = email.LastIndexOf('@');
+        if (atIndex <= 0 || atIndex == email.Length - 1)
+        {
+            throw new ArgumentException("A valid university email address is required.", nameof(email));
+        }
+
+        var submittedDomain = email[(atIndex + 1)..].Trim().TrimEnd('.').ToLowerInvariant();
+        var isAccepted = university.EmailDomains.Any(domain =>
+            domain.IsActive &&
+            !domain.IsDeleted &&
+            string.Equals(domain.NormalizedDomain, submittedDomain, StringComparison.OrdinalIgnoreCase));
+
+        if (!isAccepted)
+        {
+            throw new ArgumentException(
+                "The email domain does not belong to the selected university.",
+                nameof(email));
+        }
+    }
+
+    private static string ValidateFullName(string value)
+    {
+        var fullName = value?.Trim() ?? string.Empty;
+        if (fullName.Length is < 2 or > 150)
+        {
+            throw new ArgumentException("Full name must contain 2-150 characters.", nameof(value));
+        }
+
+        return fullName;
+    }
+
+    private static string ValidateEmail(string value)
+    {
+        var email = value?.Trim() ?? string.Empty;
+        if (email.Length > 256 || !new EmailAddressAttribute().IsValid(email))
+        {
+            throw new ArgumentException("A valid email address is required.", nameof(value));
+        }
+
+        return email;
+    }
+
+    private static string ValidateRequestedRole(string value)
+    {
+        if (!Enum.TryParse<UserRole>(value, true, out var role) ||
+            role is not (UserRole.Student or UserRole.Lecturer))
+        {
+            throw new ArgumentException("Only Student or Lecturer can be requested during registration.", nameof(value));
+        }
+
+        return role.ToString();
+    }
+
+    private static void ValidatePassword(string password)
+    {
+        if (string.IsNullOrWhiteSpace(password) ||
+            password.Length is < 8 or > 128 ||
+            !password.Any(char.IsUpper) ||
+            !password.Any(char.IsLower) ||
+            !password.Any(char.IsDigit))
+        {
+            throw new ArgumentException(
+                "Password must be 8-128 characters and include uppercase, lowercase, and a number.",
+                nameof(password));
+        }
+    }
+
+    private static string NormalizeEmail(string email) => email.Trim().ToUpperInvariant();
+
+    private string GenerateOtp()
+    {
+        var upperBound = (int)Math.Pow(10, _options.Length);
+        return RandomNumberGenerator.GetInt32(0, upperBound).ToString($"D{_options.Length}");
+    }
+
+    private string HashOtp(string normalizedEmail, OtpPurpose purpose, string otp)
+    {
+        var payload = Encoding.UTF8.GetBytes($"{normalizedEmail}|{purpose}|{otp}");
+        return Convert.ToHexString(HMACSHA256.HashData(_hashKey, payload));
+    }
+
+    private bool IsOtpValid(string normalizedEmail, OtpPurpose purpose, string suppliedOtp, string storedHash)
+    {
+        var expected = Convert.FromHexString(storedHash);
+        var actual = Convert.FromHexString(HashOtp(normalizedEmail, purpose, suppliedOtp));
+        return CryptographicOperations.FixedTimeEquals(expected, actual);
+    }
+
+    private async Task<IDbContextTransaction?> BeginSerializableTransactionIfRelationalAsync(
+        CancellationToken cancellationToken)
+    {
+        return _dbContext.Database.IsRelational()
+            ? await _dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
+            : null;
+    }
+
+    private static Task CommitIfRelationalAsync(
+        IDbContextTransaction? transaction,
+        CancellationToken cancellationToken)
+    {
+        return transaction is null
+            ? Task.CompletedTask
+            : transaction.CommitAsync(cancellationToken);
+    }
+}

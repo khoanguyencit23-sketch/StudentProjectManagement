@@ -1,8 +1,3 @@
-using StudentProjectManagement.Data;
-using StudentProjectManagement.DTOs.Common;
-using StudentProjectManagement.Models;
-using StudentProjectManagement.Services;
-using StudentProjectManagement.Services.Interfaces;
 using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -10,31 +5,36 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using StudentProjectManagement.Data;
+using StudentProjectManagement.DTOs.Common;
+using StudentProjectManagement.Models;
+using StudentProjectManagement.Services;
+using StudentProjectManagement.Services.Interfaces;
+
 var builder = WebApplication.CreateBuilder(args);
 var jwtOptions = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>()
                  ?? throw new InvalidOperationException("Jwt configuration section is missing.");
 if (string.IsNullOrWhiteSpace(jwtOptions.SecretKey) || Encoding.UTF8.GetByteCount(jwtOptions.SecretKey) < 32)
-{
     throw new InvalidOperationException("Jwt:SecretKey must contain at least 32 UTF-8 bytes.");
-}
 if (string.IsNullOrWhiteSpace(jwtOptions.Issuer) || string.IsNullOrWhiteSpace(jwtOptions.Audience))
-{
     throw new InvalidOperationException("Jwt:Issuer and Jwt:Audience must be configured.");
-}
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 if (string.IsNullOrWhiteSpace(connectionString))
-{
     throw new InvalidOperationException("ConnectionStrings:DefaultConnection is not configured.");
-}
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(connectionString, sql => sql.EnableRetryOnFailure()));
 
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
+builder.Services.Configure<OtpOptions>(builder.Configuration.GetSection(OtpOptions.SectionName));
+builder.Services.Configure<SmtpOptions>(builder.Configuration.GetSection(SmtpOptions.SectionName));
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IRegistrationService, RegistrationService>();
+builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
+builder.Services.AddScoped<IUniversityQueryService, UniversityQueryService>();
 builder.Services.AddScoped<ITopicService, TopicService>();
 builder.Services.AddScoped<IMilestoneService, MilestoneService>();
 builder.Services.AddScoped<ISubmissionService, SubmissionService>();
@@ -44,26 +44,24 @@ builder.Services.AddScoped<IDefenseScheduleService, DefenseScheduleService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
 builder.Services.AddScoped<IDepartmentService, DepartmentService>();
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddControllers()
-    .ConfigureApiBehaviorOptions(options =>
+
+builder.Services.AddControllers().ConfigureApiBehaviorOptions(options =>
+{
+    options.InvalidModelStateResponseFactory = context =>
     {
-        // Chuẩn hóa cả lỗi validation do [ApiController] tự động trả về.
-        options.InvalidModelStateResponseFactory = context =>
-        {
-            var errors = context.ModelState
-                .Where(x => x.Value?.Errors.Count > 0)
-                .ToDictionary(
-                    x => x.Key,
-                    x => x.Value!.Errors.Select(e => string.IsNullOrWhiteSpace(e.ErrorMessage)
-                        ? "Invalid value."
-                        : e.ErrorMessage).ToArray());
-            var response = ApiResponse<object?>.FailureResponse(
-                "VALIDATION_ERROR",
-                "One or more validation errors occurred.",
-                errors);
-            return new BadRequestObjectResult(response);
-        };
-    });
+        var errors = context.ModelState
+            .Where(x => x.Value?.Errors.Count > 0)
+            .ToDictionary(
+                x => x.Key,
+                x => x.Value!.Errors.Select(e => string.IsNullOrWhiteSpace(e.ErrorMessage)
+                    ? "Invalid value."
+                    : e.ErrorMessage).ToArray());
+        var response = ApiResponse<object?>.FailureResponse(
+            "VALIDATION_ERROR", "One or more validation errors occurred.", errors);
+        return new BadRequestObjectResult(response);
+    };
+});
+
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
                      ?? ["https://localhost:3000", "http://localhost:3000"];
 builder.Services.AddCors(options =>
@@ -71,19 +69,13 @@ builder.Services.AddCors(options =>
     options.AddPolicy("FrontendPolicy", policy =>
     {
         if (allowedOrigins.Length > 0)
-        {
-            policy.WithOrigins(allowedOrigins)
-                .AllowAnyHeader()
-                .AllowAnyMethod();
-        }
+            policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod();
         else
-        {
             policy.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod();
-        }
     });
 });
-builder.Services
-    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
         options.TokenValidationParameters = new TokenValidationParameters
@@ -134,6 +126,7 @@ builder.Services.AddSwaggerGen(options =>
         }
     });
 });
+
 var app = builder.Build();
 if (app.Environment.IsDevelopment())
 {
@@ -145,17 +138,15 @@ app.UseCors("FrontendPolicy");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
-// Migration và seed chạy một lần trong lúc khởi động ứng dụng.
+
 await using (var scope = app.Services.CreateAsyncScope())
 {
     var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
     var applyMigrations = app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup");
     if (applyMigrations)
-    {
         await dbContext.Database.MigrateAsync();
-    }
     await DbSeeder.SeedAsync(dbContext, app.Environment.IsDevelopment());
 }
+
 app.Run();
-// Cần thiết cho WebApplicationFactory trong integration tests.
 public partial class Program { }

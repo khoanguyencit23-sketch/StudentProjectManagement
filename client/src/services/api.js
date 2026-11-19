@@ -2,37 +2,23 @@ import axios from "axios";
 
 const api = axios.create({
     baseURL: import.meta.env.VITE_API_BASE_URL || "",
-    headers: {
-        "Content-Type": "application/json",
-    },
+    headers: { "Content-Type": "application/json" },
 });
 
-// Tự động đính kèm JWT vào request cần xác thực
 api.interceptors.request.use(
     (config) => {
         const token = localStorage.getItem("accessToken");
-
-        if (token) {
-            config.headers.Authorization = `Bearer ${token}`;
-        }
-
+        if (token) config.headers.Authorization = `Bearer ${token}`;
         return config;
     },
     (error) => Promise.reject(error)
 );
 
-// Quản lý refresh token tự động, không để người dùng bị đăng xuất đột ngột
 let isRefreshing = false;
 let failedQueue = [];
 
 const processQueue = (error, token = null) => {
-    failedQueue.forEach((prom) => {
-        if (error) {
-            prom.reject(error);
-        } else {
-            prom.resolve(token);
-        }
-    });
+    failedQueue.forEach((prom) => error ? prom.reject(error) : prom.resolve(token));
     failedQueue = [];
 };
 
@@ -40,55 +26,40 @@ api.interceptors.response.use(
     (response) => response,
     async (error) => {
         const originalRequest = error.config;
-
-        if (error.response?.status === 401 && !originalRequest._retry) {
-            // Không refresh nếu chính request login hoặc refresh bị lỗi
-            if (
-                originalRequest.url?.includes("/api/v1/Auth/login") ||
-                originalRequest.url?.includes("/api/v1/Auth/refresh")
-            ) {
+        if (error.response?.status === 401 && originalRequest && !originalRequest._retry) {
+            if (originalRequest.url?.includes("/api/v1/Auth/login") ||
+                originalRequest.url?.includes("/api/v1/Auth/refresh") ||
+                originalRequest.url?.includes("/api/v1/Auth/register/")) {
                 return Promise.reject(error);
             }
-
             const refreshToken = localStorage.getItem("refreshToken");
             if (!refreshToken) {
-                // Không có refresh token mới đăng xuất
                 localStorage.removeItem("accessToken");
                 localStorage.removeItem("user");
                 return Promise.reject(error);
             }
-
             if (isRefreshing) {
-                return new Promise((resolve, reject) => {
-                    failedQueue.push({ resolve, reject });
-                })
+                return new Promise((resolve, reject) => failedQueue.push({ resolve, reject }))
                     .then((token) => {
-                        originalRequest.headers.Authorization = "Bearer " + token;
+                        originalRequest.headers.Authorization = `Bearer ${token}`;
                         return api(originalRequest);
-                    })
-                    .catch((err) => Promise.reject(err));
+                    }).catch((err) => Promise.reject(err));
             }
-
             originalRequest._retry = true;
             isRefreshing = true;
-
             try {
                 const res = await axios.post(
                     (import.meta.env.VITE_API_BASE_URL || "") + "/api/v1/Auth/refresh",
-                    { refreshToken: refreshToken }
+                    { refreshToken }
                 );
-
                 const data = res.data?.data;
                 const newAccessToken = data?.accessToken;
                 const newRefreshToken = data?.refreshToken;
-
                 if (newAccessToken) {
                     localStorage.setItem("accessToken", newAccessToken);
-                    if (newRefreshToken) {
-                        localStorage.setItem("refreshToken", newRefreshToken);
-                    }
-                    api.defaults.headers.common["Authorization"] = "Bearer " + newAccessToken;
-                    originalRequest.headers.Authorization = "Bearer " + newAccessToken;
+                    if (newRefreshToken) localStorage.setItem("refreshToken", newRefreshToken);
+                    api.defaults.headers.common.Authorization = `Bearer ${newAccessToken}`;
+                    originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
                     processQueue(null, newAccessToken);
                     return api(originalRequest);
                 }
@@ -102,17 +73,20 @@ api.interceptors.response.use(
                 isRefreshing = false;
             }
         }
-
         return Promise.reject(error);
     }
 );
 
-// ==================== AUTH API ====================
 export const authApi = {
     login: (credentials) => api.post("/api/v1/Auth/login", credentials),
-    register: (data) => api.post("/api/v1/Auth/register", data),
+    sendRegistrationOtp: (data) => api.post("/api/v1/Auth/register/send-otp", data),
+    verifyRegistrationOtp: (data) => api.post("/api/v1/Auth/register/verify", data),
     refreshToken: (data) => api.post("/api/v1/Auth/refresh", data),
     logout: () => api.post("/api/v1/Auth/logout"),
+};
+
+export const universityApi = {
+    getActive: () => api.get("/api/v1/Universities"),
 };
 
 // ==================== TOPICS API ====================
@@ -128,8 +102,7 @@ export const topicApi = {
     getRegistrations: (id) => api.get(`/api/v1/Topic/${id}/registrations`),
     getMyApplications: () => api.get("/api/v1/Topic/my-applications"),
     getAllApplications: () => api.get("/api/v1/Topic/applications"),
-    reviewRegistration: (topicId, regId, data) =>
-        api.put(`/api/v1/Topic/${topicId}/registrations/${regId}/status`, data),
+    reviewRegistration: (topicId, regId, data) => api.put(`/api/v1/Topic/${topicId}/registrations/${regId}/status`, data),
 };
 
 // ==================== MILESTONES API ====================
