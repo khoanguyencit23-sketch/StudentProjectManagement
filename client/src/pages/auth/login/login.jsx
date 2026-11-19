@@ -22,13 +22,23 @@ function Login() {
         localStorage.setItem("accessToken", userData.accessToken);
         if (userData.refreshToken) localStorage.setItem("refreshToken", userData.refreshToken);
         localStorage.setItem("user", JSON.stringify({
-            userId: userData.userId, fullName: userData.fullName,
-            email: userData.email, role: userData.role
+            userId: userData.userId,
+            fullName: userData.fullName,
+            email: userData.email,
+            role: userData.role,
+            requestedRole: userData.requestedRole,
+            emailVerificationStatus: userData.emailVerificationStatus,
+            approvalStatus: userData.approvalStatus,
+            accountStatus: userData.accountStatus
         }));
+
         const role = (userData.role || "").toLowerCase();
-        navigate(role === "admin" ? "/admin/dashboard" :
+        const destination = role === "admin" ? "/admin/dashboard" :
             role === "lecturer" ? "/lecturer/dashboard" :
-            role === "student" ? "/student/dashboard" : "/");
+            role === "student" ? "/student/dashboard" :
+            role === "pending" || role === "rejected" ? "/account/status" : "/";
+
+        navigate(destination, { replace: true });
     }, [navigate]);
 
     const handleGoogleCredential = useCallback(async (credentialResponse) => {
@@ -108,44 +118,8 @@ function Login() {
 
             const userData = result.data;
 
-            // Lưu access token & refresh token
-            localStorage.setItem(
-                "accessToken",
-                userData.accessToken
-            );
-
-            if (userData.refreshToken) {
-                localStorage.setItem(
-                    "refreshToken",
-                    userData.refreshToken
-                );
-            }
-
-            // Lưu thông tin người dùng (không lưu password)
-            localStorage.setItem(
-                "user",
-                JSON.stringify({
-                    userId: userData.userId,
-                    fullName: userData.fullName,
-                    email: userData.email,
-                    role: userData.role,
-                })
-            );
-
             setSuccess("Login successful! Redirecting...");
-
-            setTimeout(() => {
-                const role = (userData.role || "").toLowerCase();
-                if (role === "admin") {
-                    navigate("/admin/dashboard");
-                } else if (role === "lecturer") {
-                    navigate("/lecturer/dashboard");
-                } else if (role === "student") {
-                    navigate("/student/dashboard");
-                } else {
-                    navigate("/");
-                }
-            }, 500);
+            saveAuthAndRedirect(userData);
 
         } catch (err) {
             const errorMessage =
