@@ -10,11 +10,146 @@ public sealed class AuthService : IAuthService
 {
     private readonly ApplicationDbContext _dbContext;
     private readonly IJwtTokenService _jwtTokenService;
+    private readonly IGoogleIdTokenValidator _googleTokenValidator;
 
-    public AuthService(ApplicationDbContext dbContext, IJwtTokenService jwtTokenService)
+    public AuthService(
+        ApplicationDbContext dbContext,
+        IJwtTokenService jwtTokenService,
+        IGoogleIdTokenValidator googleTokenValidator)
     {
         _dbContext = dbContext;
         _jwtTokenService = jwtTokenService;
+        _googleTokenValidator = googleTokenValidator;
+    }
+
+    public async Task<AuthResponse> GoogleLoginAsync(
+        GoogleLoginRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var identity = await _googleTokenValidator.ValidateAsync(request.IdToken, cancellationToken);
+        if (!identity.EmailVerified)
+            throw new UnauthorizedAccessException("Google has not verified this email address.");
+
+        if (string.IsNullOrWhiteSpace(identity.Subject) ||
+            string.IsNullOrWhiteSpace(identity.Email) ||
+            !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(identity.Email))
+            throw new UnauthorizedAccessException("Google identity does not contain a valid subject and email.");
+
+        var normalizedEmail = NormalizeEmail(identity.Email);
+        var externalLogin = await _dbContext.UserExternalLogins
+            .Include(x => x.User).ThenInclude(x => x.UserRoles).ThenInclude(x => x.Role)
+            .SingleOrDefaultAsync(x => x.Provider == "Google" &&
+                                       x.ProviderSubject == identity.Subject, cancellationToken);
+
+        User? user = externalLogin?.User;
+        if (user is null)
+        {
+            user = await _dbContext.Users
+                .Include(x => x.UserRoles).ThenInclude(x => x.Role)
+                .SingleOrDefaultAsync(x => x.NormalizedEmail == normalizedEmail, cancellationToken);
+
+            if (user is not null)
+            {
+                if (!string.Equals(user.Email, identity.Email, StringComparison.OrdinalIgnoreCase))
+                    throw new UnauthorizedAccessException("Google email does not match the existing account.");
+
+                if (user.UniversityId is not Guid existingUniversityId)
+                    throw new InvalidOperationException("The existing account is not associated with a university.");
+
+                var existingUniversity = await _dbContext.Universities
+                    .Include(x => x.EmailDomains)
+                    .SingleOrDefaultAsync(x => x.Id == existingUniversityId, cancellationToken);
+
+                if (existingUniversity is null || !IsUniversityEmail(identity.Email, existingUniversity))
+                    throw new UnauthorizedAccessException("Google email domain does not match the account's university.");
+
+                externalLogin = new UserExternalLogin
+                {
+                    UserId = user.Id,
+                    Provider = "Google",
+                    ProviderSubject = identity.Subject,
+                    ProviderEmail = identity.Email,
+                    IsEmailVerified = true,
+                    LastUsedAt = DateTimeOffset.UtcNow
+                };
+                _dbContext.UserExternalLogins.Add(externalLogin);
+            }
+            else
+            {
+                if (request.UniversityId is null || string.IsNullOrWhiteSpace(request.RequestedRole))
+                {
+                    return new AuthResponse
+                    {
+                        RequiresRegistration = true,
+                        Message = "Select your university and requested role to complete registration.",
+                        Email = identity.Email,
+                        FullName = identity.FullName,
+                        EmailVerificationStatus = EmailVerificationStatus.Verified.ToString()
+                    };
+                }
+
+                if (!Enum.TryParse<UserRole>(request.RequestedRole, true, out var requestedRole) ||
+                    requestedRole is not (UserRole.Student or UserRole.Lecturer))
+                    throw new ArgumentException("Only Student or Lecturer can be requested during registration.");
+
+                var university = await _dbContext.Universities
+                    .Include(x => x.EmailDomains)
+                    .SingleOrDefaultAsync(x => x.Id == request.UniversityId.Value && x.IsActive, cancellationToken);
+
+                if (university is null || !IsUniversityEmail(identity.Email, university))
+                    throw new ArgumentException("Google email domain does not belong to the selected active university.");
+
+                user = new User
+                {
+                    FullName = string.IsNullOrWhiteSpace(identity.FullName) ? identity.Email : identity.FullName,
+                    Email = identity.Email,
+                    NormalizedEmail = normalizedEmail,
+                    PasswordHash = null,
+                    EmailVerificationStatus = EmailVerificationStatus.Verified,
+                    ApprovalStatus = ApprovalStatus.Pending,
+                    AccountStatus = AccountStatus.Active,
+                    RequestedRole = requestedRole.ToString(),
+                    UniversityId = university.Id
+                };
+
+                _dbContext.Users.Add(user);
+                _dbContext.UserExternalLogins.Add(new UserExternalLogin
+                {
+                    User = user,
+                    Provider = "Google",
+                    ProviderSubject = identity.Subject,
+                    ProviderEmail = identity.Email,
+                    IsEmailVerified = true,
+                    LastUsedAt = DateTimeOffset.UtcNow
+                });
+            }
+        }
+        else
+        {
+            externalLogin!.LastUsedAt = DateTimeOffset.UtcNow;
+            externalLogin.ProviderEmail = identity.Email;
+            externalLogin.IsEmailVerified = true;
+        }
+
+        if (user.AccountStatus != AccountStatus.Active)
+            throw new UnauthorizedAccessException("This account is locked.");
+        if (user.EmailVerificationStatus != EmailVerificationStatus.Verified)
+            throw new UnauthorizedAccessException("Please verify your email before signing in.");
+
+        var roleName = GetAuthenticationRoleName(user);
+        return await IssueTokensAsync(user, roleName, cancellationToken);
+    }
+
+    private static bool IsUniversityEmail(string email, University university)
+    {
+        var atIndex = email.LastIndexOf('@');
+        if (atIndex <= 0 || atIndex == email.Length - 1)
+            return false;
+
+        var domain = email[(atIndex + 1)..].Trim().TrimEnd('.').ToLowerInvariant();
+        return university.IsActive && university.EmailDomains.Any(x =>
+            x.IsActive && !x.IsDeleted &&
+            string.Equals(x.NormalizedDomain, domain, StringComparison.OrdinalIgnoreCase));
     }
 
     public async Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)
