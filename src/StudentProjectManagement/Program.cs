@@ -7,7 +7,8 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using StudentProjectManagement.Data;
 using StudentProjectManagement.DTOs.Common;
-using StudentProjectManagement.Models;\nusing StudentProjectManagement.Middleware;
+using StudentProjectManagement.Models;
+using StudentProjectManagement.Middleware;
 using StudentProjectManagement.Services;
 using StudentProjectManagement.Services.Interfaces;
 
@@ -140,6 +141,10 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.UseCors("FrontendPolicy");
 app.UseAuthentication();
+
+// Đợt 6: Kiểm tra trạng thái tài khoản và quyền hiện tại
+app.UseMiddleware<AccountAuthorizationMiddleware>();
+
 app.UseAuthorization();
 app.MapControllers();
 

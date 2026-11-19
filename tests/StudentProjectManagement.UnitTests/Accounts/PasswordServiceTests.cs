@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Moq;
 using StudentProjectManagement.Data;
@@ -45,7 +46,8 @@ public sealed class PasswordServiceTests
         Assert.True(BCrypt.Net.BCrypt.Verify("NewPassword123", saved.PasswordHash));
         Assert.Null(saved.RefreshTokenHash);
         Assert.Null(saved.RefreshTokenExpiresAt);
-        Assert.NotNull(await db.OneTimePasswords.SingleAsync(x => x.UserId == user.Id).ConsumedAt);
+        var consumedOtp = await db.OneTimePasswords.SingleAsync(x => x.UserId == user.Id);
+        Assert.NotNull(consumedOtp.ConsumedAt);
     }
 
     [Fact]
@@ -147,7 +149,8 @@ public sealed class PasswordServiceTests
             Length = 6, ExpirationMinutes = 5, MaxAttempts = 5, ResendIntervalSeconds = 60,
             HashKey = "TEST_ONLY_OTP_HASH_KEY_WITH_AT_LEAST_32_BYTES_123456789"
         });
-        return new PasswordService(db, sender, options, TimeProvider.System);
+        var logger = new Mock<ILogger<PasswordService>>().Object;
+        return new PasswordService(db, sender, options, TimeProvider.System, logger);
     }
 
     private static string ExtractOtp(string? body)

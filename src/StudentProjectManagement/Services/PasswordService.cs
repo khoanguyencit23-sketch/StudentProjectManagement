@@ -15,12 +15,22 @@ public sealed class PasswordService : IPasswordService
     private readonly ApplicationDbContext _db;
     private readonly IEmailSender _email;
     private readonly OtpOptions _options;
-    private readonly TimeProvider _clock;\n    private readonly ILogger<PasswordService> _logger;
+    private readonly TimeProvider _clock;    
+    private readonly ILogger<PasswordService> _logger;
     private readonly byte[] _key;
 
-    public PasswordService(ApplicationDbContext db, IEmailSender email, IOptions<OtpOptions> options, TimeProvider clock)
+    public PasswordService(
+    ApplicationDbContext db,
+    IEmailSender email,
+    IOptions<OtpOptions> options,
+    TimeProvider clock,
+    ILogger<PasswordService> logger)
     {
-        _db = db; _email = email; _options = options.Value; _clock = clock;
+        _db = db;
+        _email = email;
+        _options = options.Value;
+        _clock = clock;
+        _logger = logger;
         if (_options.Length != 6 || _options.ExpirationMinutes <= 0 || _options.MaxAttempts <= 0 || _options.ResendIntervalSeconds <= 0)
             throw new InvalidOperationException("OTP configuration contains invalid values.");
         if (string.IsNullOrWhiteSpace(_options.HashKey) || Encoding.UTF8.GetByteCount(_options.HashKey) < 32)
