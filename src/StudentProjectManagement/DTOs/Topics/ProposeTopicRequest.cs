@@ -25,4 +25,7 @@ public sealed class ProposeTopicRequest
     [Required]
     [Url]
     public string ProposalUrl { get; set; } = string.Empty;
+
+    /// <summary>Danh sách Id các Category được chọn (Many-to-Many).</summary>
+    public List<Guid> CategoryIds { get; set; } = new();
 }

@@ -21,4 +21,8 @@ public sealed class CreateTopicRequest
 
     [Range(1, 100, ErrorMessage = "MaxSlots must be between 1 and 100.")]
     public int MaxSlots { get; set; } = 1;
+
+    /// <summary>Danh sách Id các Category được chọn (Many-to-Many).</summary>
+    public List<Guid> CategoryIds { get; set; } = new();
 }
+

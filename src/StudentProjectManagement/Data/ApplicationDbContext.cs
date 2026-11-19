@@ -27,6 +27,10 @@ public sealed class ApplicationDbContext : DbContext
 
     public DbSet<TopicRegistration> TopicRegistrations => Set<TopicRegistration>();
 
+    public DbSet<Category> Categories => Set<Category>();
+
+    public DbSet<TopicCategory> TopicCategories => Set<TopicCategory>();
+
     public DbSet<Milestone> Milestones => Set<Milestone>();
 
     public DbSet<Submission> Submissions => Set<Submission>();

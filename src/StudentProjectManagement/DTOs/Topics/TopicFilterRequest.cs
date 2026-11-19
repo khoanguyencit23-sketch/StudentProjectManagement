@@ -14,6 +14,11 @@ public sealed class TopicFilterRequest
 
     public bool? OnlyAvailable { get; set; }
 
+    /// <summary>
+    /// Lọc theo điều kiện OR: topic có ít nhất một trong các Category này.
+    /// </summary>
+    public List<Guid>? CategoryIds { get; set; }
+
     public string? SortBy { get; set; }
 
     public string? SortOrder { get; set; } = "desc";
@@ -24,3 +29,4 @@ public sealed class TopicFilterRequest
     [Range(1, 100, ErrorMessage = "PageSize must be between 1 and 100.")]
     public int PageSize { get; set; } = 10;
 }
+

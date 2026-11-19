@@ -24,4 +24,8 @@ public sealed class UpdateTopicRequest
     public int MaxSlots { get; set; }
 
     public TopicStatus? Status { get; set; }
+
+    /// <summary>Danh sách Id các Category được chọn (Many-to-Many). Nếu null thì giữ nguyên; nếu rỗng thì xóa hết.</summary>
+    public List<Guid>? CategoryIds { get; set; }
 }
+

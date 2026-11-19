@@ -27,6 +27,7 @@ public sealed class TopicService : ITopicService
         var query = _context.Topics
             .Include(t => t.Supervisor)
             .Include(t => t.ProposedByStudent)
+            .Include(t => t.TopicCategories).ThenInclude(tc => tc.Category)
             .AsNoTracking()
             .AsQueryable();
 
@@ -59,6 +60,13 @@ public sealed class TopicService : ITopicService
         if (request.OnlyAvailable == true)
         {
             query = query.Where(t => t.Status == TopicStatus.OpenForRegistration && t.CurrentSlots < t.MaxSlots);
+        }
+
+        // Lọc theo CategoryIds (OR): topic có ít nhất một trong các Category được chỉ định
+        if (request.CategoryIds is { Count: > 0 })
+        {
+            var catIds = request.CategoryIds;
+            query = query.Where(t => t.TopicCategories.Any(tc => catIds.Contains(tc.CategoryId)));
         }
 
         var isAsc = string.Equals(request.SortOrder, "asc", StringComparison.OrdinalIgnoreCase);
@@ -95,6 +103,7 @@ public sealed class TopicService : ITopicService
         var topic = await _context.Topics
             .Include(t => t.Supervisor)
             .Include(t => t.ProposedByStudent)
+            .Include(t => t.TopicCategories).ThenInclude(tc => tc.Category)
             .AsNoTracking()
             .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
 
@@ -130,8 +139,20 @@ public sealed class TopicService : ITopicService
         _context.Topics.Add(topic);
         await _context.SaveChangesAsync(cancellationToken);
 
+        // Lưu các TopicCategory
+        if (request.CategoryIds is { Count: > 0 })
+        {
+            await AttachCategoriesAsync(topic.Id, request.CategoryIds, cancellationToken);
+        }
+
         await _context.Entry(topic)
             .Reference(t => t.Supervisor)
+            .LoadAsync(cancellationToken);
+
+        await _context.Entry(topic)
+            .Collection(t => t.TopicCategories)
+            .Query()
+            .Include(tc => tc.Category)
             .LoadAsync(cancellationToken);
 
         return MapToDto(topic);
@@ -144,6 +165,7 @@ public sealed class TopicService : ITopicService
     {
         var topic = await _context.Topics
             .Include(t => t.Supervisor)
+            .Include(t => t.TopicCategories)
             .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
 
         if (topic is null)
@@ -190,7 +212,29 @@ public sealed class TopicService : ITopicService
             }
         }
 
-        await _context.SaveChangesAsync(cancellationToken);
+        // Cập nhật TopicCategories nếu CategoryIds được cung cấp
+        if (request.CategoryIds is not null)
+        {
+            // Xóa tất cả liên kết cũ rồi thêm lại
+            _context.TopicCategories.RemoveRange(topic.TopicCategories);
+            await _context.SaveChangesAsync(cancellationToken);
+
+            if (request.CategoryIds.Count > 0)
+            {
+                await AttachCategoriesAsync(topic.Id, request.CategoryIds, cancellationToken);
+            }
+        }
+        else
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        // Reload categories
+        await _context.Entry(topic)
+            .Collection(t => t.TopicCategories)
+            .Query()
+            .Include(tc => tc.Category)
+            .LoadAsync(cancellationToken);
 
         return MapToDto(topic);
     }
@@ -332,6 +376,12 @@ public sealed class TopicService : ITopicService
 
             _context.Topics.Add(topic);
             await _context.SaveChangesAsync(cancellationToken);
+
+            // Lưu TopicCategories cho proposal
+            if (request.CategoryIds is { Count: > 0 })
+            {
+                await AttachCategoriesAsync(topic.Id, request.CategoryIds, cancellationToken);
+            }
 
             var registration = new TopicRegistration
             {
@@ -550,6 +600,41 @@ public sealed class TopicService : ITopicService
         });
     }
 
+    public async Task<IReadOnlyCollection<CategoryDto>> GetCategoriesAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var categories = await _context.Categories
+            .AsNoTracking()
+            .OrderBy(c => c.Name)
+            .ToListAsync(cancellationToken);
+
+        return categories.Select(c => new CategoryDto
+        {
+            Id = c.Id,
+            Name = c.Name
+        }).ToList();
+    }
+
+    // ── Helpers ──────────────────────────────────────────────────────────────
+
+    private async Task AttachCategoriesAsync(Guid topicId, List<Guid> categoryIds, CancellationToken cancellationToken)
+    {
+        // Chỉ lấy những CategoryId tồn tại trong DB
+        var validIds = await _context.Categories
+            .Where(c => categoryIds.Contains(c.Id))
+            .Select(c => c.Id)
+            .ToListAsync(cancellationToken);
+
+        var topicCategories = validIds.Select(catId => new TopicCategory
+        {
+            TopicId = topicId,
+            CategoryId = catId
+        });
+
+        _context.TopicCategories.AddRange(topicCategories);
+        await _context.SaveChangesAsync(cancellationToken);
+    }
+
     private static TopicDto MapToDto(Topic topic)
     {
         return new TopicDto
@@ -567,6 +652,11 @@ public sealed class TopicService : ITopicService
             IsStudentProposal = topic.IsStudentProposal,
             ProposedByStudentId = topic.ProposedByStudentId,
             ProposedByStudentName = topic.ProposedByStudent?.FullName,
+            Categories = topic.TopicCategories
+                .Where(tc => tc.Category is not null)
+                .Select(tc => new CategoryDto { Id = tc.Category.Id, Name = tc.Category.Name })
+                .OrderBy(c => c.Name)
+                .ToList(),
             CreatedAt = topic.CreatedAt,
             UpdatedAt = topic.UpdatedAt
         };

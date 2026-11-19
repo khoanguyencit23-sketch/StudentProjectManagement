@@ -2,6 +2,8 @@ import axios from "axios";
 
 const api = axios.create({
     baseURL: import.meta.env.VITE_API_BASE_URL || "",
+paramsSerializer:{
+indexes:null,},
     headers: {
         "Content-Type": "application/json",
     },
@@ -130,6 +132,7 @@ export const topicApi = {
     getAllApplications: () => api.get("/api/v1/Topic/applications"),
     reviewRegistration: (topicId, regId, data) =>
         api.put(`/api/v1/Topic/${topicId}/registrations/${regId}/status`, data),
+    getCategories: () => api.get("/api/v1/Topic/categories"),
 };
 
 // ==================== MILESTONES API ====================

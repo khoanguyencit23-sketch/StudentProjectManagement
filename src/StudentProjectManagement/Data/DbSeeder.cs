@@ -38,6 +38,28 @@ public static class DbSeeder
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
+        // Seed danh mục Category mẫu cho quan hệ Many-to-Many với Topic
+        var categoryNames = new[]
+        {
+            "Web Development",
+            "Mobile App",
+            "Artificial Intelligence",
+            "Data Science",
+            "Cloud & DevOps",
+            "IoT",
+            "Cybersecurity"
+        };
+
+        var hasCategories = await dbContext.Categories.AnyAsync(cancellationToken);
+        if (!hasCategories)
+        {
+            foreach (var name in categoryNames)
+            {
+                dbContext.Categories.Add(new Category { Name = name });
+            }
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+
         if (!isDevelopment)
         {
             return;

@@ -101,6 +101,13 @@ public sealed class TopicController : BaseApiController
         return await ExecuteAsync(() => _topicService.GetLecturersAsync(cancellationToken));
     }
 
+    [HttpGet("categories")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GetCategories(CancellationToken cancellationToken)
+    {
+        return await ExecuteAsync(() => _topicService.GetCategoriesAsync(cancellationToken));
+    }
+
     [HttpGet("my-applications")]
     [Authorize(Roles = "Student")]
     public async Task<IActionResult> GetMyApplications(CancellationToken cancellationToken)

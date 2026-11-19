@@ -28,4 +28,7 @@ public interface ITopicService
     Task<IReadOnlyCollection<TopicRegistrationDto>> GetAllApplicationsAsync(CancellationToken cancellationToken = default);
 
     Task<TopicRegistrationDto> ReviewRegistrationAsync(Guid topicId, Guid registrationId, ReviewRegistrationRequest request, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyCollection<CategoryDto>> GetCategoriesAsync(CancellationToken cancellationToken = default);
 }
+

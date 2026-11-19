@@ -22,6 +22,25 @@ namespace StudentProjectManagement.Data.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("StudentProjectManagement.Models.Category", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("Categories", (string)null);
+                });
+
             modelBuilder.Entity("StudentProjectManagement.Models.CommitteeMember", b =>
                 {
                     b.Property<Guid>("Id")
@@ -546,6 +565,21 @@ namespace StudentProjectManagement.Data.Migrations
                     b.ToTable("Topics", (string)null);
                 });
 
+            modelBuilder.Entity("StudentProjectManagement.Models.TopicCategory", b =>
+                {
+                    b.Property<Guid>("TopicId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("TopicId", "CategoryId");
+
+                    b.HasIndex("CategoryId");
+
+                    b.ToTable("TopicCategories", (string)null);
+                });
+
             modelBuilder.Entity("StudentProjectManagement.Models.TopicRegistration", b =>
                 {
                     b.Property<Guid>("Id")
@@ -798,6 +832,25 @@ namespace StudentProjectManagement.Data.Migrations
                     b.Navigation("Supervisor");
                 });
 
+            modelBuilder.Entity("StudentProjectManagement.Models.TopicCategory", b =>
+                {
+                    b.HasOne("StudentProjectManagement.Models.Category", "Category")
+                        .WithMany("TopicCategories")
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("StudentProjectManagement.Models.Topic", "Topic")
+                        .WithMany("TopicCategories")
+                        .HasForeignKey("TopicId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+
+                    b.Navigation("Topic");
+                });
+
             modelBuilder.Entity("StudentProjectManagement.Models.TopicRegistration", b =>
                 {
                     b.HasOne("StudentProjectManagement.Models.User", "Student")
@@ -836,6 +889,11 @@ namespace StudentProjectManagement.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("StudentProjectManagement.Models.Category", b =>
+                {
+                    b.Navigation("TopicCategories");
+                });
+
             modelBuilder.Entity("StudentProjectManagement.Models.DefenseCommittee", b =>
                 {
                     b.Navigation("Members");
@@ -866,6 +924,8 @@ namespace StudentProjectManagement.Data.Migrations
             modelBuilder.Entity("StudentProjectManagement.Models.Topic", b =>
                 {
                     b.Navigation("Registrations");
+
+                    b.Navigation("TopicCategories");
                 });
 
             modelBuilder.Entity("StudentProjectManagement.Models.User", b =>

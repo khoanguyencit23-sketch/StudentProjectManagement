@@ -29,4 +29,6 @@ public sealed class Topic : BaseEntity
     public User? ProposedByStudent { get; set; }
 
     public ICollection<TopicRegistration> Registrations { get; set; } = new List<TopicRegistration>();
+
+    public ICollection<TopicCategory> TopicCategories { get; set; } = new List<TopicCategory>();
 }
