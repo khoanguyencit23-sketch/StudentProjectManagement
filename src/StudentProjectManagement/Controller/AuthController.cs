@@ -10,15 +10,18 @@ public sealed class AuthController : BaseApiController
 {
     private readonly IAuthService _authService;
     private readonly IRegistrationService _registrationService;
+    private readonly IPasswordService _passwordService;
 
     public AuthController(
         ICurrentUserService currentUserService,
         ILogger<AuthController> logger,
         IAuthService authService,
-        IRegistrationService registrationService) : base(currentUserService, logger)
+        IRegistrationService registrationService,
+        IPasswordService passwordService) : base(currentUserService, logger)
     {
         _authService = authService;
         _registrationService = registrationService;
+        _passwordService = passwordService;
     }
 
     [AllowAnonymous]
@@ -92,6 +95,29 @@ public sealed class AuthController : BaseApiController
             () => _authService.RefreshAsync(request.RefreshToken, cancellationToken),
             "Tokens refreshed successfully.",
             unauthorizedStatusCode: StatusCodes.Status401Unauthorized);
+    }
+
+
+    [AllowAnonymous]
+    [HttpPost("password/send-otp")]
+    public async Task<IActionResult> SendPasswordOtp(
+        [FromBody] SendPasswordOtpRequest request,
+        CancellationToken cancellationToken)
+    {
+        return await ExecuteAsync(
+            () => _passwordService.SendPasswordOtpAsync(request, CurrentUser.UserId, cancellationToken),
+            "If the account exists and is eligible, a verification code will be sent.");
+    }
+
+    [AllowAnonymous]
+    [HttpPost("password/reset")]
+    public async Task<IActionResult> ResetPassword(
+        [FromBody] ResetPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        return await ExecuteAsync(
+            () => _passwordService.ResetPasswordAsync(request, CurrentUser.UserId, cancellationToken),
+            "Password has been set or reset successfully.");
     }
 
     [Authorize]
