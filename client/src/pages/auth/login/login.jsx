@@ -1,5 +1,6 @@
 
 import { useState } from "react";
+import { GoogleLogin } from "@react-oauth/google";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../../../services/api";
 import "./login.css";
@@ -11,8 +12,13 @@ function Login() {
     const [error, setError] = useState("");
     const [success, setSuccess] = useState("");
     const [loading, setLoading] = useState(false);
+    const [googleLoading, setGoogleLoading] = useState(false);
+    const [googleRegistration, setGoogleRegistration] = useState(null);
+    const [universities, setUniversities] = useState([]);
+    const [universityId, setUniversityId] = useState("");
+    const [requestedRole, setRequestedRole] = useState("Student");
 
-    const handleSubmit = async (event) => {
+    const saveAuthAndRedirect = (userData) => {\n        localStorage.setItem("accessToken", userData.accessToken);\n        if (userData.refreshToken) localStorage.setItem("refreshToken", userData.refreshToken);\n        localStorage.setItem("user", JSON.stringify({ userId: userData.userId, fullName: userData.fullName, email: userData.email, role: userData.role }));\n        const role = (userData.role || "").toLowerCase();\n        navigate(role === "admin" ? "/admin/dashboard" : role === "lecturer" ? "/lecturer/dashboard" : role === "student" ? "/student/dashboard" : "/");\n    };\n\n    const handleGoogleCredential = async (credentialResponse) => {\n        setError(""); setGoogleLoading(true);\n        try {\n            const response = await api.post("/api/v1/Auth/google", { idToken: credentialResponse.credential });\n            const data = response.data?.data;\n            if (data?.requiresRegistration) {\n                const universityResponse = await api.get("/api/v1/Universities");\n                setUniversities(universityResponse.data?.data || []);\n                setGoogleRegistration({ idToken: credentialResponse.credential, fullName: data.fullName, email: data.email });\n                return;\n            }\n            if (!data?.accessToken) throw new Error("Google sign-in did not return an application token.");\n            saveAuthAndRedirect(data);\n        } catch (err) { setError(err.response?.data?.message || err.message || "Google sign-in failed."); }\n        finally { setGoogleLoading(false); }\n    };\n\n    const completeGoogleRegistration = async () => {\n        if (!googleRegistration || !universityId) { setError("Select your university."); return; }\n        setGoogleLoading(true); setError("");\n        try {\n            const response = await api.post("/api/v1/Auth/google", { ...googleRegistration, universityId, requestedRole });\n            const data = response.data?.data;\n            if (!data?.accessToken) throw new Error("Google registration did not return an application token.");\n            saveAuthAndRedirect(data);\n        } catch (err) { setError(err.response?.data?.message || err.message || "Google registration failed."); }\n        finally { setGoogleLoading(false); }\n    };\n\n    const handleSubmit = async (event) => {
         event.preventDefault();
 
         setError("");
