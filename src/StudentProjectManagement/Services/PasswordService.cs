@@ -15,7 +15,7 @@ public sealed class PasswordService : IPasswordService
     private readonly ApplicationDbContext _db;
     private readonly IEmailSender _email;
     private readonly OtpOptions _options;
-    private readonly TimeProvider _clock;
+    private readonly TimeProvider _clock;\n    private readonly ILogger<PasswordService> _logger;
     private readonly byte[] _key;
 
     public PasswordService(ApplicationDbContext db, IEmailSender email, IOptions<OtpOptions> options, TimeProvider clock)

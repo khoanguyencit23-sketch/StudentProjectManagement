@@ -7,7 +7,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using StudentProjectManagement.Data;
 using StudentProjectManagement.DTOs.Common;
-using StudentProjectManagement.Models;
+using StudentProjectManagement.Models;\nusing StudentProjectManagement.Middleware;
 using StudentProjectManagement.Services;
 using StudentProjectManagement.Services.Interfaces;
 
