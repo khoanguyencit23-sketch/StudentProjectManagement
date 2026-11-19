@@ -16,8 +16,13 @@ public sealed class GradeDetailRequest
 
 public sealed class CreateGradeRequest
 {
-    [Required]
     public Guid TopicRegistrationId { get; set; }
+
+    public Guid? TopicId { get; set; }
+
+    public Guid? StudentId { get; set; }
+
+    public string? EvaluationType { get; set; }
 
     [MaxLength(1000)]
     public string? Comment { get; set; }

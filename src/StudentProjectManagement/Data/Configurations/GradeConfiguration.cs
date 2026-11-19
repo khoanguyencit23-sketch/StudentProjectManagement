@@ -13,6 +13,8 @@ public sealed class GradeConfiguration : IEntityTypeConfiguration<Grade>
 
         builder.Property(x => x.TotalScore).IsRequired();
         builder.Property(x => x.Comment).HasMaxLength(1000);
+        builder.Property(x => x.EvaluationType).HasMaxLength(50).IsRequired().HasDefaultValue("Supervisor");
+        builder.Property(x => x.IsLocked).IsRequired().HasDefaultValue(false);
 
         builder.HasOne(x => x.TopicRegistration)
             .WithMany()

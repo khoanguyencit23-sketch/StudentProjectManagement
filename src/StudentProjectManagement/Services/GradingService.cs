@@ -107,10 +107,20 @@ public sealed class GradingService : IGradingService
         var currentUserId = _currentUserService.UserId;
         var isSupervisor = grade.TopicRegistration?.Topic?.SupervisorId == currentUserId;
         var isStudentOwner = grade.TopicRegistration?.StudentId == currentUserId;
+        var isGrader = grade.GradedBy == currentUserId;
 
-        if (!IsAdmin && !isSupervisor && !isStudentOwner)
+        if (!IsAdmin && !isSupervisor && !isStudentOwner && !isGrader)
         {
-            throw new UnauthorizedAccessException("You do not have permission to view this grade.");
+            var isCouncilMember = await _context.DefenseSlots
+                .AnyAsync(s => s.TopicRegistrationId == topicRegistrationId &&
+                               s.Committee != null &&
+                               s.Committee.Members.Any(m => m.LecturerId == currentUserId),
+                          cancellationToken);
+
+            if (!isCouncilMember)
+            {
+                throw new UnauthorizedAccessException("You do not have permission to view this grade.");
+            }
         }
 
         return MapGradeToDto(grade);
@@ -124,14 +134,21 @@ public sealed class GradingService : IGradingService
             .FirstOrDefaultAsync(t => t.Id == topicId, cancellationToken)
             ?? throw new KeyNotFoundException($"Topic '{topicId}' was not found.");
 
-        // Chỉ supervisor, admin mới xem được tất cả điểm của topic
-        if (!IsAdmin && topic.SupervisorId != _currentUserService.UserId)
-            throw new UnauthorizedAccessException("Only the topic supervisor or an administrator can view grades.");
-
         var registrationIds = await _context.TopicRegistrations
             .Where(r => r.TopicId == topicId && r.Status == RegistrationStatus.Approved)
             .Select(r => r.Id)
             .ToListAsync(cancellationToken);
+
+        var currentUserId = _currentUserService.UserId;
+        var isSupervisor = topic.SupervisorId == currentUserId;
+        var isCouncilMember = await _context.DefenseSlots
+            .AnyAsync(s => registrationIds.Contains(s.TopicRegistrationId) &&
+                           s.Committee != null &&
+                           s.Committee.Members.Any(m => m.LecturerId == currentUserId),
+                      cancellationToken);
+
+        if (!IsAdmin && !isSupervisor && !isCouncilMember)
+            throw new UnauthorizedAccessException("Only the topic supervisor, council members, or an administrator can view grades.");
 
         var grades = await _context.Grades
             .Include(g => g.Details).ThenInclude(d => d.Criteria)
@@ -152,6 +169,19 @@ public sealed class GradingService : IGradingService
         if (!IsAdmin && !IsLecturer)
             throw new UnauthorizedAccessException("Only lecturers or administrators can grade.");
 
+        if (request.TopicRegistrationId == Guid.Empty && request.TopicId.HasValue && request.StudentId.HasValue)
+        {
+            var reg = await _context.TopicRegistrations
+                .FirstOrDefaultAsync(r => r.TopicId == request.TopicId.Value &&
+                                          r.StudentId == request.StudentId.Value &&
+                                          r.Status == RegistrationStatus.Approved,
+                                     cancellationToken);
+            if (reg != null)
+            {
+                request.TopicRegistrationId = reg.Id;
+            }
+        }
+
         var registration = await _context.TopicRegistrations
             .Include(r => r.Topic)
             .Include(r => r.Student)
@@ -161,13 +191,41 @@ public sealed class GradingService : IGradingService
         if (registration.Status != RegistrationStatus.Approved)
             throw new InvalidOperationException("Can only grade approved topic registrations.");
 
-        if (!IsAdmin && registration.Topic?.SupervisorId != _currentUserService.UserId)
-            throw new UnauthorizedAccessException("Only the topic supervisor can grade this registration.");
+        var currentUserId = _currentUserService.UserId ?? throw new UnauthorizedAccessException("User is not authenticated.");
+        var isSupervisor = registration.Topic?.SupervisorId == currentUserId;
 
+        var isCouncilMember = await _context.DefenseSlots
+            .AnyAsync(s => s.TopicRegistrationId == registration.Id &&
+                           s.Committee != null &&
+                           s.Committee.Members.Any(m => m.LecturerId == currentUserId),
+                      cancellationToken);
+
+        if (!IsAdmin && !isSupervisor && !isCouncilMember)
+            throw new UnauthorizedAccessException("Only the topic supervisor or council members can grade this registration.");
+
+        // Check trùng theo (StudentId, TopicId, EvaluatorId) tức (TopicRegistrationId, GradedBy)
         var existingGrade = await _context.Grades
-            .AnyAsync(g => g.TopicRegistrationId == request.TopicRegistrationId, cancellationToken);
+            .AnyAsync(g => g.TopicRegistrationId == request.TopicRegistrationId && g.GradedBy == currentUserId, cancellationToken);
         if (existingGrade)
-            throw new InvalidOperationException("A grade already exists for this registration. Use update instead.");
+            throw new InvalidOperationException("This evaluator has already submitted a grade for this registration. Use update instead.");
+
+        string evalType;
+        if (!string.IsNullOrWhiteSpace(request.EvaluationType))
+        {
+            evalType = request.EvaluationType.Trim();
+        }
+        else if (isSupervisor)
+        {
+            evalType = "Supervisor";
+        }
+        else if (isCouncilMember)
+        {
+            evalType = "CouncilMember";
+        }
+        else
+        {
+            evalType = "Supervisor";
+        }
 
         double totalScore;
         List<GradeDetail> details = new();
@@ -218,7 +276,9 @@ public sealed class GradingService : IGradingService
         var grade = new Grade
         {
             TopicRegistrationId = request.TopicRegistrationId,
-            GradedBy = _currentUserService.UserId ?? throw new UnauthorizedAccessException("User is not authenticated."),
+            GradedBy = currentUserId,
+            EvaluationType = evalType,
+            IsLocked = false,
             TotalScore = Math.Round(totalScore, 2),
             Comment = request.Comment?.Trim()
         };
@@ -255,8 +315,15 @@ public sealed class GradingService : IGradingService
             .FirstOrDefaultAsync(g => g.Id == gradeId, cancellationToken)
             ?? throw new KeyNotFoundException($"Grade '{gradeId}' was not found.");
 
-        if (!IsAdmin && grade.TopicRegistration?.Topic?.SupervisorId != _currentUserService.UserId)
-            throw new UnauthorizedAccessException("Only the topic supervisor can update this grade.");
+        if (grade.IsLocked)
+            throw new InvalidOperationException("Grade is locked and cannot be modified.");
+
+        var currentUserId = _currentUserService.UserId;
+        var isSupervisor = grade.TopicRegistration?.Topic?.SupervisorId == currentUserId;
+        var isGrader = grade.GradedBy == currentUserId;
+
+        if (!IsAdmin && !isSupervisor && !isGrader)
+            throw new UnauthorizedAccessException("Only the grader, topic supervisor, or an administrator can update this grade.");
 
         // Xóa details cũ
         _context.GradeDetails.RemoveRange(grade.Details);
@@ -335,17 +402,40 @@ public sealed class GradingService : IGradingService
             .FirstOrDefaultAsync(g => g.Id == gradeId, cancellationToken)
             ?? throw new KeyNotFoundException($"Grade '{gradeId}' was not found.");
 
+        if (grade.IsLocked)
+            throw new InvalidOperationException("Grade is locked and cannot be deleted.");
+
         var currentUserId = _currentUserService.UserId;
         var isSupervisor = grade.TopicRegistration?.Topic?.SupervisorId == currentUserId;
+        var isGrader = grade.GradedBy == currentUserId;
 
-        if (!IsAdmin && !isSupervisor)
+        if (!IsAdmin && !isSupervisor && !isGrader)
         {
-            throw new UnauthorizedAccessException("Only the topic supervisor or an administrator can delete this grade.");
+            throw new UnauthorizedAccessException("Only the grader, topic supervisor, or an administrator can delete this grade.");
         }
 
         _context.GradeDetails.RemoveRange(grade.Details);
         _context.Grades.Remove(grade);
         await _context.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<GradeDto> LockGradeAsync(Guid gradeId, CancellationToken cancellationToken = default)
+    {
+        if (!IsAdmin)
+            throw new UnauthorizedAccessException("Only administrators can lock grades.");
+
+        var grade = await _context.Grades
+            .Include(g => g.Details).ThenInclude(d => d.Criteria)
+            .Include(g => g.TopicRegistration).ThenInclude(r => r!.Student)
+            .Include(g => g.TopicRegistration).ThenInclude(r => r!.Topic)
+            .Include(g => g.Grader)
+            .FirstOrDefaultAsync(g => g.Id == gradeId, cancellationToken)
+            ?? throw new KeyNotFoundException($"Grade '{gradeId}' was not found.");
+
+        grade.IsLocked = true;
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return MapGradeToDto(grade);
     }
 
     // ─── Helpers ──────────────────────────────────────────────────────────────
@@ -374,7 +464,11 @@ public sealed class GradingService : IGradingService
         TopicTitle = g.TopicRegistration?.Topic?.Title ?? string.Empty,
         GradedBy = g.GradedBy,
         GraderName = g.Grader?.FullName ?? string.Empty,
+        EvaluationType = g.EvaluationType,
+        IsLocked = g.IsLocked,
         TotalScore = g.TotalScore,
+        LetterGrade = g.LetterGrade,
+        IsPassed = g.IsPassed,
         Comment = g.Comment,
         Details = g.Details.Select(d => new GradeDetailDto
         {

@@ -111,4 +111,16 @@ public sealed class GradingController : BaseApiController
             () => _gradingService.DeleteGradeAsync(id, cancellationToken),
             "Grade deleted successfully.");
     }
+
+    [HttpPut("{id:guid}/lock")]
+    [HttpPut("/api/grading/{id:guid}/lock")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> LockGrade(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        return await ExecuteAsync(
+            () => _gradingService.LockGradeAsync(id, cancellationToken),
+            "Grade locked successfully.");
+    }
 }

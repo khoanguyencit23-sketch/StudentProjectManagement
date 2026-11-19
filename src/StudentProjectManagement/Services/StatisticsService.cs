@@ -1,4 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using QuestPDF.Fluent;
+using QuestPDF.Helpers;
+using QuestPDF.Infrastructure;
 using StudentProjectManagement.Data;
 using StudentProjectManagement.DTOs.Statistics;
 using StudentProjectManagement.Models;
@@ -15,6 +18,9 @@ public sealed class StatisticsService : IStatisticsService
     {
         _context = context;
         _timeProvider = timeProvider;
+        QuestPDF.Settings.License = LicenseType.Community;
+        QuestPDF.Settings.ThrowOnMissingFontFamilies = false;
+        QuestPDF.Settings.UseSystemFonts = true;
     }
 
     public async Task<DashboardStatsDto> GetDashboardStatsAsync(CancellationToken cancellationToken = default)
@@ -165,5 +171,78 @@ public sealed class StatisticsService : IStatisticsService
         }).ToList();
 
         return Helpers.PdfDocumentBuilder.BuildReport(stats, topicSummaries, committeeDtos);
+    }
+
+    public async Task<byte[]> GenerateStudentGradeReportPdfAsync(Guid studentId, CancellationToken cancellationToken = default)
+    {
+        var grade = await _context.Grades
+            .Include(g => g.Details).ThenInclude(gd => gd.Criteria)
+            .Include(g => g.TopicRegistration).ThenInclude(r => r!.Student)
+            .Include(g => g.TopicRegistration).ThenInclude(r => r!.Topic)
+            .Include(g => g.Grader)
+            .FirstOrDefaultAsync(g => g.TopicRegistration != null && g.TopicRegistration.StudentId == studentId, cancellationToken);
+
+        if (grade == null) throw new KeyNotFoundException("Cannot find this student's result.");
+
+        var document = Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.Margin(2, Unit.Centimetre);
+                page.PageColor(Colors.White);
+                page.DefaultTextStyle(x => x.FontSize(12).FontFamily("Arial", "Lato"));
+
+                page.Header().Text("STUDENT GRADE REPORT").SemiBold().FontSize(20).FontColor(Colors.Blue.Darken2);
+
+                page.Content().PaddingVertical(1, Unit.Centimetre).Column(x =>
+                {
+                    x.Spacing(10);
+                    x.Item().Text($"Student: {grade.Student?.FullName ?? "N/A"} ({grade.Student?.Email ?? "N/A"})");
+                    x.Item().Text($"Evaluator: {grade.Evaluator?.FullName ?? "N/A"}");
+                    x.Item().Text($"Topic: {grade.Topic?.Title ?? "N/A"}");
+                    x.Item().Text(text =>
+                    {
+                        text.Span("Total Score: ").SemiBold();
+                        text.Span($"{grade.TotalScore}/10 ({grade.LetterGrade}) - {(grade.IsPassed ? "PASSED" : "FAILED")}")
+                            .Bold().FontColor(grade.IsPassed ? Colors.Green.Medium : Colors.Red.Medium);
+                    });
+
+                    x.Item().Text($"Feedback: {grade.Feedback ?? "None"}");
+                    x.Item().PaddingTop(15).Text("GRADE DETAILS:").SemiBold();
+
+                    x.Item().Table(table =>
+                    {
+                        table.ColumnsDefinition(columns =>
+                        {
+                            columns.RelativeColumn(3);
+                            columns.RelativeColumn(1);
+                        });
+
+                        table.Header(header =>
+                        {
+                            header.Cell().BorderBottom(1).Padding(2).Text("Criteria").SemiBold();
+                            header.Cell().BorderBottom(1).Padding(2).Text("Score").SemiBold();
+                        });
+
+                        foreach (var detail in grade.GradeDetails)
+                        {
+                            table.Cell().BorderBottom(1).BorderColor(Colors.Grey.Lighten2).Padding(2).Text(detail.Criteria?.Name ?? "Criteria");
+                            table.Cell().BorderBottom(1).BorderColor(Colors.Grey.Lighten2).Padding(2).Text(detail.Score.ToString());
+                        }
+                    });
+                });
+
+                page.Footer().AlignCenter().Text(x =>
+                {
+                    x.Span("Page ");
+                    x.CurrentPageNumber();
+                    x.Span(" / ");
+                    x.TotalPages();
+                });
+            });
+        });
+
+        return document.GeneratePdf();
     }
 }
