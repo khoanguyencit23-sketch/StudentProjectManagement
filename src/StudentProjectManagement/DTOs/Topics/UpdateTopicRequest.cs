@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using StudentProjectManagement.Models;
 
 namespace StudentProjectManagement.DTOs.Topics;
 
@@ -21,4 +22,6 @@ public sealed class UpdateTopicRequest
 
     [Range(1, 100, ErrorMessage = "MaxSlots must be between 1 and 100.")]
     public int MaxSlots { get; set; }
+
+    public TopicStatus? Status { get; set; }
 }

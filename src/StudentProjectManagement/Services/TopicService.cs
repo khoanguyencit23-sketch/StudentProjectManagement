@@ -165,13 +165,24 @@ public sealed class TopicService : ITopicService
         topic.Domain = request.Domain.Trim();
         topic.MaxSlots = request.MaxSlots;
 
-        if (topic.CurrentSlots >= topic.MaxSlots)
+        if (request.Status.HasValue)
         {
-            topic.Status = TopicStatus.Assigned;
+            if (request.Status.Value is TopicStatus.OpenForRegistration or TopicStatus.Closed)
+            {
+                topic.Status = request.Status.Value;
+            }
         }
-        else if (topic.Status == TopicStatus.Assigned && topic.CurrentSlots < topic.MaxSlots)
+
+        if (topic.Status != TopicStatus.Closed)
         {
-            topic.Status = TopicStatus.OpenForRegistration;
+            if (topic.CurrentSlots >= topic.MaxSlots)
+            {
+                topic.Status = TopicStatus.Assigned;
+            }
+            else if (topic.Status == TopicStatus.Assigned && topic.CurrentSlots < topic.MaxSlots)
+            {
+                topic.Status = TopicStatus.OpenForRegistration;
+            }
         }
 
         await _context.SaveChangesAsync(cancellationToken);
