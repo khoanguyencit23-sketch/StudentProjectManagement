@@ -1,31 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { topicApi } from "../../../services/api";
 import "./topics.css";
-
-const fallbackTopics = [
-    {
-        id: "1",
-        title: "AI-based Student Recommendation System",
-        department: "Computer Science",
-        domain: "Artificial Intelligence",
-        teamSize: "2-3 Students",
-        maxSlots: 3,
-        deadline: "2026-12-15",
-        status: "Open",
-        description: "Develop an AI system to recommend suitable learning paths for students."
-    },
-    {
-        id: "2",
-        title: "E-commerce Platform",
-        department: "Computer Science",
-        domain: "Web Development",
-        teamSize: "3-4 Students",
-        maxSlots: 4,
-        deadline: "2026-12-20",
-        status: "Open",
-        description: "Build a modern e-commerce platform with product and order management."
-    }
-];
 
 const emptyForm = {
     title: "",
@@ -39,18 +14,22 @@ const emptyForm = {
 function Topics() {
     const [topics, setTopics] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
     const [searchTerm, setSearchTerm] = useState("");
     const [statusFilter, setStatusFilter] = useState("All");
     const [showForm, setShowForm] = useState(false);
     const [editingId, setEditingId] = useState(null);
     const [formData, setFormData] = useState(emptyForm);
+    const [submitting, setSubmitting] = useState(false);
+    const [formError, setFormError] = useState("");
 
-    const loadTopics = async () => {
+    const loadTopics = useCallback(async () => {
         setLoading(true);
+        setError("");
         try {
-            const res = await topicApi.getTopics();
+            const res = await topicApi.getTopics({ pageSize: 100 });
             const items = res.data?.data?.items || res.data?.items || res.data || [];
-            if (Array.isArray(items) && items.length > 0) {
+            if (Array.isArray(items)) {
                 setTopics(
                     items.map((t) => ({
                         id: t.id,
@@ -58,31 +37,33 @@ function Topics() {
                         department: t.major || "Computer Science",
                         domain: t.domain || "General",
                         teamSize: `${t.currentSlots || 0}/${t.maxSlots || 3} Students`,
+                        currentSlots: t.currentSlots || 0,
                         maxSlots: t.maxSlots || 3,
-                        deadline: t.createdAt ? new Date(t.createdAt).toLocaleDateString() : "N/A",
-                        status: t.status === 0 || t.status === "OpenForRegistration" ? "Open" : "Closed",
+                        deadline: t.createdAt ? new Date(t.createdAt).toLocaleDateString("en-GB") : "N/A",
+                        status: (t.status === 2 || t.status === "OpenForRegistration" || t.status === "Open") ? "Open" : "Closed",
                         description: t.description || ""
                     }))
                 );
             } else {
-                setTopics(fallbackTopics);
+                setTopics([]);
             }
         } catch (err) {
-            console.warn("Could not load topics from backend, fallback:", err.message);
-            setTopics(fallbackTopics);
+            setError(err.response?.data?.message || err.message || "Could not load topics from backend.");
+            setTopics([]);
         } finally {
             setLoading(false);
         }
-    };
+    }, []);
 
     useEffect(() => {
         loadTopics();
-    }, []);
+    }, [loadTopics]);
 
     const filteredTopics = topics.filter((topic) => {
         const matchesSearch =
             topic.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            topic.domain.toLowerCase().includes(searchTerm.toLowerCase());
+            topic.domain.toLowerCase().includes(searchTerm.toLowerCase()) ||
+            topic.department.toLowerCase().includes(searchTerm.toLowerCase());
 
         const matchesStatus =
             statusFilter === "All" || topic.status === statusFilter;
@@ -93,6 +74,7 @@ function Topics() {
     const openCreateForm = () => {
         setEditingId(null);
         setFormData(emptyForm);
+        setFormError("");
         setShowForm(true);
     };
 
@@ -106,6 +88,7 @@ function Topics() {
             status: topic.status,
             description: topic.description
         });
+        setFormError("");
         setShowForm(true);
     };
 
@@ -120,30 +103,36 @@ function Topics() {
     const handleSubmit = async (e) => {
         e.preventDefault();
 
-        const maxSlotsNum = parseInt(formData.teamSize) || 3;
+        if (!formData.title.trim()) {
+            setFormError("Topic Title is required.");
+            return;
+        }
+
+        const maxSlotsNum = parseInt(formData.teamSize, 10) || 3;
+        setSubmitting(true);
+        setFormError("");
 
         try {
+            const payload = {
+                title: formData.title.trim(),
+                description: formData.description.trim() || formData.title.trim(),
+                major: formData.department.trim(),
+                domain: formData.domain.trim() || "General",
+                maxSlots: maxSlotsNum
+            };
+
             if (editingId !== null) {
-                await topicApi.updateTopic(editingId, {
-                    title: formData.title.trim(),
-                    description: formData.description.trim() || formData.title.trim(),
-                    major: formData.department.trim(),
-                    domain: formData.domain.trim() || "General",
-                    maxSlots: maxSlotsNum
-                });
+                payload.status = formData.status === "Open" ? 2 : 4;
+                await topicApi.updateTopic(editingId, payload);
             } else {
-                await topicApi.createTopic({
-                    title: formData.title.trim(),
-                    description: formData.description.trim() || formData.title.trim(),
-                    major: formData.department.trim(),
-                    domain: formData.domain.trim() || "General",
-                    maxSlots: maxSlotsNum
-                });
+                await topicApi.createTopic(payload);
             }
             await loadTopics();
             closeForm();
         } catch (err) {
-            alert(err.response?.data?.message || err.message || "Failed to save topic.");
+            setFormError(err.response?.data?.message || err.message || "Failed to save topic.");
+        } finally {
+            setSubmitting(false);
         }
     };
 
@@ -158,7 +147,7 @@ function Topics() {
             await topicApi.deleteTopic(id);
             setTopics((previous) => previous.filter((topic) => topic.id !== id));
         } catch (err) {
-            alert(err.response?.data?.message || err.message || "Cannot delete topic.");
+            alert(err.response?.data?.message || err.message || "Cannot delete topic. Students may already be registered or you might not be the owner.");
         }
     };
 
@@ -166,6 +155,7 @@ function Topics() {
         setShowForm(false);
         setEditingId(null);
         setFormData(emptyForm);
+        setFormError("");
     };
 
     const openCount = topics.filter((topic) => topic.status === "Open").length;
@@ -188,6 +178,12 @@ function Topics() {
                 </button>
             </div>
 
+            {error && (
+                <div style={{ padding: "12px 16px", background: "#fee2e2", color: "#b91c1c", borderRadius: "8px", marginBottom: "20px" }}>
+                    {error}
+                </div>
+            )}
+
             <div className="lecturer-topic-stats">
                 <div className="lecturer-topic-stat">
                     <span>Total Topics</span>
@@ -196,19 +192,19 @@ function Topics() {
 
                 <div className="lecturer-topic-stat">
                     <span>Open Topics</span>
-                    <strong>{openCount}</strong>
+                    <strong>{loading ? "..." : openCount}</strong>
                 </div>
 
                 <div className="lecturer-topic-stat">
                     <span>Closed Topics</span>
-                    <strong>{closedCount}</strong>
+                    <strong>{loading ? "..." : closedCount}</strong>
                 </div>
             </div>
 
             <div className="lecturer-topic-toolbar">
                 <input
                     type="text"
-                    placeholder="Search topics by title or domain..."
+                    placeholder="Search topics by title, department or domain..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                 />
@@ -317,6 +313,12 @@ function Topics() {
                         </div>
 
                         <form onSubmit={handleSubmit}>
+                            {formError && (
+                                <div style={{ padding: "8px 12px", background: "#fee2e2", color: "#b91c1c", borderRadius: "6px", marginBottom: "15px", fontSize: "14px" }}>
+                                    {formError}
+                                </div>
+                            )}
+
                             <div className="lecturer-topic-form-grid">
                                 <div className="lecturer-topic-form-field full">
                                     <label>Topic Title *</label>
@@ -341,6 +343,7 @@ function Topics() {
                                         <option value="Electrical Engineering">Electrical Engineering</option>
                                         <option value="Information Technology">Information Technology</option>
                                         <option value="Software Engineering">Software Engineering</option>
+                                        <option value="Business Administration">Business Administration</option>
                                     </select>
                                 </div>
 
@@ -362,12 +365,26 @@ function Topics() {
                                         type="number"
                                         name="teamSize"
                                         min="1"
-                                        max="10"
+                                        max="50"
                                         value={formData.teamSize}
                                         onChange={handleChange}
                                         required
                                     />
                                 </div>
+
+                                {editingId !== null && (
+                                    <div className="lecturer-topic-form-field">
+                                        <label>Status</label>
+                                        <select
+                                            name="status"
+                                            value={formData.status}
+                                            onChange={handleChange}
+                                        >
+                                            <option value="Open">Open</option>
+                                            <option value="Closed">Closed</option>
+                                        </select>
+                                    </div>
+                                )}
 
                                 <div className="lecturer-topic-form-field full">
                                     <label>Description *</label>
@@ -387,14 +404,16 @@ function Topics() {
                                     type="button"
                                     className="lecturer-topic-cancel"
                                     onClick={closeForm}
+                                    disabled={submitting}
                                 >
                                     Cancel
                                 </button>
                                 <button
                                     type="submit"
                                     className="lecturer-topic-save"
+                                    disabled={submitting}
                                 >
-                                    {editingId ? "Save Changes" : "Create Topic"}
+                                    {submitting ? "Saving..." : (editingId ? "Save Changes" : "Create Topic")}
                                 </button>
                             </div>
                         </form>

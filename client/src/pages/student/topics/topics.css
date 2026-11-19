@@ -6,10 +6,38 @@
 }
 
 /* Heading */
+.topics-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
 .topics-heading h1 {
   color: #102c4c;
   font-size: 23px;
   margin-bottom: 8px;
+}
+
+.topics-propose-button {
+  background: #2563eb;
+  color: #ffffff;
+  border: none;
+  padding: 10px 18px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: background-color 0.2s ease, transform 0.1s ease;
+}
+
+.topics-propose-button:hover {
+  background: #1d4ed8;
+  transform: translateY(-1px);
 }
 
 .topics-heading p {
