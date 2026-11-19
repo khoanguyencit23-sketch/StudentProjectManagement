@@ -96,7 +96,19 @@ Hệ thống đã tích hợp sẵn Seeder tự động tạo các tài khoản 
 
 ---
 
-## 5. Hướng dẫn cài đặt & Chạy Demo
+## 5. Google OAuth configuration
+
+1. In Google Cloud Console, create an OAuth 2.0 Client ID of type **Web application**.
+2. Add the frontend origin (for example `http://localhost:5173`) to Authorized JavaScript origins.
+3. Add the backend origin only if your deployment flow requires it; this implementation sends a Google ID token from the browser to the API for server-side verification.
+4. Set the same Web Client ID in both locations:
+   - Backend User Secrets: `dotnet user-secrets set "Google:ClientId" "YOUR_WEB_CLIENT_ID" --project src/StudentProjectManagement`
+   - Frontend `client/.env.local`: `VITE_GOOGLE_CLIENT_ID=YOUR_WEB_CLIENT_ID`
+5. Restart the backend and Vite dev server after setting configuration. Never put a Google client secret in the frontend or commit real credentials.
+
+The API endpoint is `POST /api/v1/Auth/google` with `{ "idToken": "..." }`. For a new Google identity, the API returns `requiresRegistration: true`; submit the same still-valid ID token with `universityId` and `requestedRole` (`Student` or `Lecturer`) to complete registration. The backend validates the ID token, verified email and exact active university domain. It stores the Google subject in `UserExternalLogins`; it does not store Google access tokens or ID tokens. New accounts are created as `Verified`, `Pending`, and `Active`, with no local password hash.
+
+## 6. Hướng dẫn cài đặt & Chạy Demo
 
 ### Bước 1: Khởi động Backend ASP.NET Core
 1. Mở terminal tại thư mục gốc:
