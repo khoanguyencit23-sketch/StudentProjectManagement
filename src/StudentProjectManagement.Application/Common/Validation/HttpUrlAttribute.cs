@@ -28,5 +28,6 @@ public sealed class HttpUrlAttribute : ValidationAttribute
     {
     }
 
-    public override bool IsValid(object? value) => value is string text && SubmissionUrlRules.IsValid(text);
+    /// <summary>null được xem là hợp lệ (dùng [Required] nếu bắt buộc); chuỗi khác null phải là URL http/https.</summary>
+    public override bool IsValid(object? value) => value is null || (value is string text && SubmissionUrlRules.IsValid(text));
 }

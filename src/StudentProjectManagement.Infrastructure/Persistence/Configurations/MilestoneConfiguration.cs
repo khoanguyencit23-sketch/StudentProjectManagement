@@ -17,23 +17,22 @@ public sealed class MilestoneConfiguration : IEntityTypeConfiguration<Milestone>
             .IsRequired();
 
         builder.Property(x => x.Description)
-            .HasMaxLength(1000);
-
-        builder.Property(x => x.Type)
+            .HasMaxLength(1000)
             .IsRequired();
 
         builder.Property(x => x.Deadline)
             .IsRequired();
 
+        builder.Property(x => x.Status)
+            .IsRequired();
+
+        builder.Property(x => x.RowVersion)
+            .IsRowVersion();
+
         builder.HasOne(x => x.Topic)
             .WithMany()
             .HasForeignKey(x => x.TopicId)
             .OnDelete(DeleteBehavior.Restrict);
-
-        // Mỗi đề tài chỉ có một milestone cho mỗi loại (Proposal/Midterm/Final).
-        builder.HasIndex(x => new { x.TopicId, x.Type })
-            .IsUnique()
-            .HasFilter("[IsDeleted] = 0");
 
         builder.HasQueryFilter(x => !x.IsDeleted);
     }

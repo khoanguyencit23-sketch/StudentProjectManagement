@@ -32,84 +32,156 @@ Content-Type: application/json
 POST {{baseUrl}}/api/v1/auth/logout
 Authorization: Bearer {{accessToken}}
 
-### ===== FR-04: Milestones & Submissions =====
-### Enum dùng số: MilestoneType 1=Proposal 2=Midterm 3=Final | SubmissionStatus 1=Approved 2=Rejected
+### ===== Progress Management (Milestone / Task / Progress / Feedback) =====
+### Enum dùng số. MilestoneStatus: 0=Planned 1=InProgress 2=Completed
+### ProjectTaskStatus: 0=ToDo 1=InProgress 2=SubmittedForReview 3=RevisionRequired 4=Completed 5=Blocked
+### rowVersion: copy nguyên chuỗi base64 từ response lần đọc gần nhất (phát hiện cập nhật đồng thời)
 
-@topicId = paste-topic-id-here
+@projectId = paste-topic-id-here
 @milestoneId = paste-milestone-id-here
-@submissionId = paste-submission-id-here
+@taskId = paste-task-id-here
+@studentId = paste-approved-student-id-here
+@rowVersion = paste-rowversion-here
 
-### [Lecturer/Admin] Tạo milestone cho đề tài
-POST {{baseUrl}}/api/v1/milestones
+### [Supervisor] Tạo Milestone
+POST {{baseUrl}}/api/v1/projects/{{projectId}}/milestones
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
 {
-  "topicId": "{{topicId}}",
-  "type": 1,
-  "title": "Proposal",
-  "description": "Nộp đề cương dưới dạng link Google Drive/GitHub",
+  "title": "Sprint 1 - Proposal",
+  "description": "Hoàn thiện đề cương và kế hoạch",
   "deadline": "2026-12-31T16:59:59Z"
 }
 
-### Danh sách milestone của một đề tài
-GET {{baseUrl}}/api/v1/milestones?topicId={{topicId}}
+### [Mọi thành viên/Supervisor] Danh sách Milestone kèm Task
+GET {{baseUrl}}/api/v1/projects/{{projectId}}/milestones
 Authorization: Bearer {{accessToken}}
 
-### [Lecturer/Admin] Cập nhật milestone
+### [Supervisor] Cập nhật Milestone (Status chỉ 0 hoặc 1)
 PUT {{baseUrl}}/api/v1/milestones/{{milestoneId}}
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
 {
-  "title": "Proposal (gia hạn)",
+  "title": "Sprint 1 - Proposal",
   "description": "Gia hạn thêm 1 tuần",
-  "deadline": "2027-01-07T16:59:59Z"
+  "deadline": "2027-01-07T16:59:59Z",
+  "status": 1,
+  "rowVersion": "{{rowVersion}}"
 }
 
-### [Lecturer/Admin] Xóa mềm milestone (chỉ khi chưa có bài nộp)
-DELETE {{baseUrl}}/api/v1/milestones/{{milestoneId}}
-Authorization: Bearer {{accessToken}}
-
-### [Student] Nộp (hoặc nộp lại) link cho milestone
-POST {{baseUrl}}/api/v1/submissions
+### [Supervisor] Xác nhận Milestone hoàn thành (mọi Task phải Completed)
+PATCH {{baseUrl}}/api/v1/milestones/{{milestoneId}}/completion
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
 {
-  "milestoneId": "{{milestoneId}}",
-  "submissionUrl": "https://drive.google.com/file/d/xxxx/view",
-  "note": "Bản đề cương v1"
+  "note": "Đạt yêu cầu",
+  "rowVersion": "{{rowVersion}}"
 }
 
-### Danh sách bài nộp của một milestone (SV chỉ thấy bài của mình)
-GET {{baseUrl}}/api/v1/submissions?milestoneId={{milestoneId}}
+### [Supervisor] Tạo Task và phân công (>= 1 người, có ít nhất 1 isPrimary)
+POST {{baseUrl}}/api/v1/milestones/{{milestoneId}}/tasks
 Authorization: Bearer {{accessToken}}
+Content-Type: application/json
 
-### Chi tiết một bài nộp
-GET {{baseUrl}}/api/v1/submissions/{{submissionId}}
+{
+  "title": "Viết tài liệu SRS",
+  "description": "Hoàn thành mục 1-3",
+  "deadline": "2026-12-20T16:59:59Z",
+  "weight": 2,
+  "assignees": [
+    { "studentId": "{{studentId}}", "isPrimary": true }
+  ]
+}
+
+### [Supervisor] Sửa Task / đổi deadline / phân công lại
+PUT {{baseUrl}}/api/v1/tasks/{{taskId}}
 Authorization: Bearer {{accessToken}}
+Content-Type: application/json
 
-### [Lecturer/Admin] Xác nhận bài nộp
-PUT {{baseUrl}}/api/v1/submissions/{{submissionId}}/review
+{
+  "title": "Viết tài liệu SRS",
+  "description": "Hoàn thành mục 1-4",
+  "deadline": "2026-12-25T16:59:59Z",
+  "weight": 2,
+  "assignees": [
+    { "studentId": "{{studentId}}", "isPrimary": true }
+  ],
+  "rowVersion": "{{rowVersion}}"
+}
+
+### [Thành viên được giao] Cập nhật tiến độ (status chỉ 1=InProgress hoặc 5=Blocked)
+PATCH {{baseUrl}}/api/v1/tasks/{{taskId}}/progress
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
 {
   "status": 1,
-  "reviewNotes": "Đạt yêu cầu."
+  "progressPercent": 100,
+  "resultNote": "Đã hoàn thành mục 1-3",
+  "evidenceUrl": "https://github.com/team/repo/pull/1",
+  "rowVersion": "{{rowVersion}}"
 }
 
-### [Lecturer/Admin] Từ chối bài nộp (bắt buộc ghi chú)
-PUT {{baseUrl}}/api/v1/submissions/{{submissionId}}/review
+### [Thành viên được giao] Báo Task bị Blocked
+PATCH {{baseUrl}}/api/v1/tasks/{{taskId}}/progress
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
 {
-  "status": 2,
-  "reviewNotes": "Thiếu phần phạm vi và kế hoạch."
+  "status": 5,
+  "progressPercent": 30,
+  "blockedReason": "Chưa có quyền truy cập server",
+  "rowVersion": "{{rowVersion}}"
 }
 
-### Theo dõi tiến độ đề tài (% milestone đã được xác nhận theo từng SV)
-GET {{baseUrl}}/api/v1/milestones/progress?topicId={{topicId}}
+### [Group Leader] Gửi yêu cầu xác nhận hoàn thành (Task phải InProgress và 100%)
+POST {{baseUrl}}/api/v1/tasks/{{taskId}}/submit-review
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "note": "Nhóm đã hoàn tất, nhờ thầy kiểm tra",
+  "rowVersion": "{{rowVersion}}"
+}
+
+### [Supervisor] Xác nhận Completed (decision 4)
+PATCH {{baseUrl}}/api/v1/tasks/{{taskId}}/review
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "decision": 4,
+  "comment": "Đạt yêu cầu",
+  "rowVersion": "{{rowVersion}}"
+}
+
+### [Supervisor] Yêu cầu chỉnh sửa (decision 3, bắt buộc comment)
+PATCH {{baseUrl}}/api/v1/tasks/{{taskId}}/review
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "decision": 3,
+  "comment": "Bổ sung minh chứng kiểm thử",
+  "rowVersion": "{{rowVersion}}"
+}
+
+### [Supervisor] Gửi nhận xét cho Task
+POST {{baseUrl}}/api/v1/tasks/{{taskId}}/feedback
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "content": "Cần bổ sung sơ đồ use case."
+}
+
+### Dashboard tiến độ nhóm
+GET {{baseUrl}}/api/v1/projects/{{projectId}}/progress
+Authorization: Bearer {{accessToken}}
+
+### Lịch sử cập nhật tiến độ (có thể lọc taskId)
+GET {{baseUrl}}/api/v1/projects/{{projectId}}/progresshistory?pageIndex=1&pageSize=20
 Authorization: Bearer {{accessToken}}

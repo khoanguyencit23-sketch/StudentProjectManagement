@@ -514,18 +514,38 @@ Base Project được xem là sẵn sàng để nhóm phát triển tiếp khi c
 
 **Tech Lead ownership:** Thành viên 1 quản lý `main`, `dev`, package versions, migration integration, API response contract, authentication contract và review các Pull Request trước khi merge.
 
-## Module FR-04 — Quản lý tiến độ (Milestones & Submissions)
+## Module Progress Management (Milestone / Task / Progress / Feedback)
 
-Quy tắc nghiệp vụ:
+Theo tài liệu *Business Rules – Progress Management v1.0*. Trong repo hiện tại `Topic` đóng vai trò Project,
+nhóm = các `TopicRegistration` đã `Approved`; Supervisor = `Topic.SupervisorId`.
 
-- **Deadline:** không cho phép nộp hoặc nộp lại sau `Deadline` của milestone (HTTP 400).
-- **Hình thức nộp:** chỉ nhận đường dẫn URL `http/https` (Google Drive, GitHub, ...); không upload file.
-- **Điều kiện nộp:** chỉ sinh viên có registration `Approved` trong đề tài mới được nộp cho milestone của đề tài đó.
-- **Xác nhận:** giảng viên hướng dẫn (hoặc Admin) đặt trạng thái `Approved` / `Rejected` (bắt buộc `ReviewNotes` khi từ chối).
-- **State machine bài nộp:** `Pending → Approved | Rejected`; `Rejected → Pending` khi nộp lại trước deadline; bài `Approved` bị khóa.
-- Mỗi đề tài có tối đa một milestone cho mỗi loại (Proposal, Midterm, Final); mỗi sinh viên có một bài nộp cho mỗi milestone.
+**12 API** (tiền tố `/api/v1` theo NFR-04):
 
-Endpoints (`/api/v1`): `GET|POST /milestones`, `GET|PUT|DELETE /milestones/{id}`, `GET /milestones/progress?topicId=`,
-`POST|GET /submissions`, `GET /submissions/{id}`, `PUT /submissions/{id}/review`. Ví dụ request nằm trong `StudentProjectManagement.API.http`.
+| Controller | Method | Endpoint | Quyền |
+|---|---|---|---|
+| Milestone | GET | `/projects/{projectId}/milestones` | Supervisor, Leader, Member |
+| Milestone | POST | `/projects/{projectId}/milestones` | Supervisor |
+| Milestone | PUT | `/milestones/{id}` | Supervisor |
+| Milestone | PATCH | `/milestones/{id}/completion` | Supervisor |
+| Task | POST | `/milestones/{milestoneId}/tasks` | Supervisor |
+| Task | PUT | `/tasks/{id}` | Supervisor |
+| Task | PATCH | `/tasks/{id}/progress` | Thành viên được giao (Supervisor) |
+| Task | POST | `/tasks/{id}/submit-review` | Group Leader (Supervisor) |
+| Task | PATCH | `/tasks/{id}/review` | Supervisor |
+| Progress | GET | `/projects/{projectId}/progress` | Supervisor, Leader, Member |
+| Progress | GET | `/projects/{projectId}/progresshistory` | Supervisor, Leader, Member |
+| TaskFeedback | POST | `/tasks/{id}/feedback` | Supervisor |
 
-> Migration `AddMilestoneModule` đã được commit kèm module. Sau khi pull, chạy `dotnet ef database update` để đồng bộ schema local.
+Điểm chính:
+
+- **Phân quyền theo dự án** (`ProjectAccessService`): kiểm tra `ProjectId` + quan hệ thành viên, không chỉ Role. Admin được xem như Supervisor (override).
+- **Task status:** `ToDo → InProgress ⇄ Blocked → SubmittedForReview → Completed | RevisionRequired → InProgress ...`. Thành viên chỉ đặt `InProgress`/`Blocked`; chỉ Supervisor xác nhận `Completed` (có thể xác nhận trực tiếp).
+- **Overdue** không lưu DB: tính từ deadline và status (`IsOverdue`, danh sách quá hạn/sắp đến hạn trong dashboard).
+- **Tiến độ** tự tính theo trọng số: `Σ(weight × %) / Σ weight` (mặc định weight = 1); người dùng không tự nhập % tổng.
+- **Progress History** là append-only (không có API sửa/xóa); ghi cùng transaction với thay đổi, gồm trạng thái/tiến độ/deadline cũ và mới.
+- **Đồng thời (EX-PRO-10):** `RowVersion` trên Milestone và Task; request PUT/PATCH phải gửi lại `rowVersion` đã đọc, nếu dữ liệu đã bị người khác sửa trả 409.
+- **Chỉ đọc (EX-PRO-09):** Topic không ở trạng thái `OpenForRegistration`/`Assigned` thì không tạo/cập nhật được.
+- **Minh chứng** chỉ là URL `http/https`.
+- **Thông báo (mục 8):** phát qua `IProgressNotifier` (hiện chỉ ghi log), chưa có kênh in-app/email.
+
+> Migration `AddProgressManagementModule` đã kèm trong repo. Sau khi pull, chạy `dotnet ef database update`.
