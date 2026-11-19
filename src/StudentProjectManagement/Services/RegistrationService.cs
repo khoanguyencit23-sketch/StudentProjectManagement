@@ -91,7 +91,7 @@ public sealed class RegistrationService : IRegistrationService
             ResendAvailableAt = now.AddSeconds(_options.ResendIntervalSeconds)
         };
 
-        await using (var transaction = await BeginSerializableTransactionIfRelationalAsync(cancellationToken))
+        await ExecuteSerializableTransactionAsync(async () =>
         {
             var latestChallenge = await _dbContext.OneTimePasswords
                 .Where(x => x.NormalizedEmail == normalizedEmail &&
@@ -122,8 +122,7 @@ public sealed class RegistrationService : IRegistrationService
 
             _dbContext.OneTimePasswords.Add(challenge);
             await _dbContext.SaveChangesAsync(cancellationToken);
-            await CommitIfRelationalAsync(transaction, cancellationToken);
-        }
+        }, cancellationToken);
 
         try
         {
@@ -173,7 +172,7 @@ public sealed class RegistrationService : IRegistrationService
         RegistrationCompletedResponse? completedResponse = null;
         string? validationError = null;
 
-        await using (var transaction = await BeginSerializableTransactionIfRelationalAsync(cancellationToken))
+        await ExecuteSerializableTransactionAsync(async () =>
         {
             var challenge = await _dbContext.OneTimePasswords
                 .Where(x => x.NormalizedEmail == normalizedEmail &&
@@ -253,8 +252,7 @@ public sealed class RegistrationService : IRegistrationService
                 };
             }
 
-            await CommitIfRelationalAsync(transaction, cancellationToken);
-        }
+        }, cancellationToken);
 
         if (validationError is not null)
         {
@@ -377,20 +375,30 @@ public sealed class RegistrationService : IRegistrationService
         return CryptographicOperations.FixedTimeEquals(expected, actual);
     }
 
-    private async Task<IDbContextTransaction?> BeginSerializableTransactionIfRelationalAsync(
+    /// <summary>
+    /// Executes a serializable transaction through EF Core's execution strategy.
+    /// SQL Server retry-on-failure requires explicit transactions to be executed
+    /// as a retriable unit rather than opened directly by the application.
+    /// </summary>
+    private async Task ExecuteSerializableTransactionAsync(
+        Func<Task> operation,
         CancellationToken cancellationToken)
     {
-        return _dbContext.Database.IsRelational()
-            ? await _dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
-            : null;
-    }
+        if (!_dbContext.Database.IsRelational())
+        {
+            await operation();
+            return;
+        }
 
-    private static Task CommitIfRelationalAsync(
-        IDbContextTransaction? transaction,
-        CancellationToken cancellationToken)
-    {
-        return transaction is null
-            ? Task.CompletedTask
-            : transaction.CommitAsync(cancellationToken);
+        var executionStrategy = _dbContext.Database.CreateExecutionStrategy();
+        await executionStrategy.ExecuteAsync(async () =>
+        {
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync(
+                IsolationLevel.Serializable,
+                cancellationToken);
+
+            await operation();
+            await transaction.CommitAsync(cancellationToken);
+        });
     }
 }
