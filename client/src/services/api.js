@@ -30,7 +30,8 @@ api.interceptors.response.use(
             if (originalRequest.url?.includes("/api/v1/Auth/login") ||
                 originalRequest.url?.includes("/api/v1/Auth/google") ||
                 originalRequest.url?.includes("/api/v1/Auth/refresh") ||
-                originalRequest.url?.includes("/api/v1/Auth/register/")) {
+                originalRequest.url?.includes("/api/v1/Auth/register/") ||
+                originalRequest.url?.includes("/api/v1/Auth/password/")) {
                 return Promise.reject(error);
             }
             const refreshToken = localStorage.getItem("refreshToken");
@@ -82,6 +83,8 @@ export const authApi = {
     login: (credentials) => api.post("/api/v1/Auth/login", credentials),
     sendRegistrationOtp: (data) => api.post("/api/v1/Auth/register/send-otp", data),
     verifyRegistrationOtp: (data) => api.post("/api/v1/Auth/register/verify", data),
+    sendPasswordOtp: (data) => api.post("/api/v1/Auth/password/send-otp", data),
+    resetPassword: (data) => api.post("/api/v1/Auth/password/reset", data),
     refreshToken: (data) => api.post("/api/v1/Auth/refresh", data),
     logout: () => api.post("/api/v1/Auth/logout"),
 };

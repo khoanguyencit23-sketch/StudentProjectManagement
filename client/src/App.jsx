@@ -11,6 +11,7 @@ import ProtectedRoute from "./components/common/ProtectedRoute";
 import Login from "./pages/auth/login/login";
 import Register from "./pages/auth/register/register";
 import AccountStatus from "./pages/account/account-status";
+import PasswordManagement from "./pages/account/password-management";
 
 // Public pages
 import Home from "./pages/home/home";
@@ -61,6 +62,7 @@ function App() {
                 <Route path="/lecturers" element={<Lecturers />} />
                 <Route path="/news" element={<News />} />
                 <Route path="/about" element={<About />} />
+                <Route path="/account/password" element={<PasswordManagement />} />
                 <Route path="/account/status" element={
                     <ProtectedRoute allowedRoles={["Pending", "Rejected"]}>
                         <AccountStatus />

@@ -79,6 +79,7 @@ function Navbar() {
 
                     {currentUser ? (
                         <>
+                            <Link to="/account/password" className="login-button">Password</Link>
                             <Link to={accountPath} className="login-button">
                                 {["pending", "rejected"].includes((currentUser.role || "").toLowerCase())
                                     ? "Account status" : "My Account"}
