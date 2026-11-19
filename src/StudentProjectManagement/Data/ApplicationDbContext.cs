@@ -67,7 +67,7 @@ public sealed class ApplicationDbContext : DbContext
             entity.Property(x => x.FullName).HasMaxLength(150).IsRequired();
             entity.Property(x => x.Email).HasMaxLength(256).IsRequired();
             entity.Property(x => x.NormalizedEmail).HasMaxLength(256).IsRequired();
-            entity.Property(x => x.PasswordHash).HasMaxLength(500).IsRequired();
+            entity.Property(x => x.PasswordHash).HasMaxLength(500).IsRequired(false);
             entity.Property(x => x.RefreshTokenHash).HasMaxLength(64);
             entity.HasIndex(x => x.NormalizedEmail).IsUnique();
             entity.HasQueryFilter(x => !x.IsDeleted);
