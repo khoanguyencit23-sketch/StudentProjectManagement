@@ -169,6 +169,19 @@ export const departmentApi = {
 };
 
 // ==================== ADMIN API ====================
+export const accountApi = {
+    getMe: () => api.get("/api/v1/Account/me"),
+    updateMe: (data) => api.put("/api/v1/Account/me", data),
+    getMyHistory: () => api.get("/api/v1/Account/me/history"),
+};
+
+export const adminAccountApi = {
+    getPending: () => api.get("/api/v1/AdminAccount/pending"),
+    review: (id, data) => api.patch(`/api/v1/AdminAccount/${id}/approval`, data),
+    updateStatus: (id, data) => api.patch(`/api/v1/AdminAccount/${id}/status`, data),
+    getHistory: (id) => api.get(`/api/v1/AdminAccount/${id}/history`),
+};
+
 export const adminApi = {
     getUsers: (params) => api.get("/api/v1/Admin/users", { params }),
     getUserById: (id) => api.get(`/api/v1/Admin/users/${id}`),

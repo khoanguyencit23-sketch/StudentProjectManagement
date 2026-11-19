@@ -50,6 +50,7 @@ import AdminProjects from "./pages/admin/projects/projects";
 import AdminSettings from "./pages/admin/settings/settings";
 import AdminTopics from "./pages/admin/topics/topics";
 import AdminUsers from "./pages/admin/users/users";
+import AdminPendingAccounts from "./pages/admin/accounts/pending-accounts";
 
 function App() {
     return (
@@ -125,6 +126,7 @@ function App() {
             >
                 <Route path="dashboard" element={<AdminDashboard />} />
                 <Route path="users" element={<AdminUsers />} />
+                <Route path="accounts/pending" element={<AdminPendingAccounts />} />
                 <Route path="topics" element={<AdminTopics />} />
                 <Route path="projects" element={<AdminProjects />} />
                 <Route path="departments" element={<AdminDepartments />} />
