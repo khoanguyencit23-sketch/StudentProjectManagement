@@ -1,21 +1,9 @@
-## Visual Studio / .NET
+## .NET / Visual Studio
+bin/
+obj/
 .vs/
-**/bin/
-**/obj/
 *.user
 *.suo
-*.cache
-
-## Local configuration / secrets
-.env
-.env.*
-!*.example
-appsettings.Local.json
-
-## IDEs
-.idea/
-.vscode/
-
-## OS
-.DS_Store
-Thumbs.db
+TestResults/
+coverage*.xml
+*.opencover.xml

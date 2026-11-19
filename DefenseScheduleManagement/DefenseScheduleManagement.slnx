@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="DefenseScheduleManagement.csproj" />
+  <Project Path="../DefenseScheduleManagement.Tests/DefenseScheduleManagement.Tests.csproj" />
+</Solution>
