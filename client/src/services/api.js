@@ -28,6 +28,7 @@ api.interceptors.response.use(
         const originalRequest = error.config;
         if (error.response?.status === 401 && originalRequest && !originalRequest._retry) {
             if (originalRequest.url?.includes("/api/v1/Auth/login") ||
+                originalRequest.url?.includes("/api/v1/Auth/google") ||
                 originalRequest.url?.includes("/api/v1/Auth/refresh") ||
                 originalRequest.url?.includes("/api/v1/Auth/register/")) {
                 return Promise.reject(error);
