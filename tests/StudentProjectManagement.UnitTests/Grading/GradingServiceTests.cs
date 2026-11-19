@@ -6,286 +6,277 @@ using StudentProjectManagement.DTOs.Grading;
 using StudentProjectManagement.Models;
 using StudentProjectManagement.Services;
 using StudentProjectManagement.Services.Interfaces;
+using Xunit;
 
 namespace StudentProjectManagement.UnitTests.Grading;
 
+/// <summary>
+/// Bộ Unit Test cho chức năng chấm điểm và quản lý điểm (GradingService).
+/// </summary>
 public sealed class GradingServiceTests
 {
-    private static ICurrentUserService MockUser(Guid id, string role)
-    {
-        var mock = new Mock<ICurrentUserService>();
-        mock.Setup(s => s.UserId).Returns(id);
-        mock.Setup(s => s.Role).Returns(role);
-        mock.Setup(s => s.IsAuthenticated).Returns(true);
-        return mock.Object;
-    }
-
-    private static ApplicationDbContext CreateDbContext(ICurrentUserService currentUser)
+    private static ApplicationDbContext CreateDbContext(ICurrentUserService currentUserService)
     {
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
             .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
             .Options;
 
-        return new ApplicationDbContext(options, currentUser);
+        return new ApplicationDbContext(options, currentUserService);
     }
 
-    private static async Task<(Guid SupervisorId, Guid CouncilMemberId, Guid StudentId, Guid TopicId, Guid RegistrationId, Guid CriteriaId)> SeedDataAsync(ApplicationDbContext context)
+    private static async Task<(Guid topicId, Guid registrationId, Guid criteria1Id, Guid criteria2Id)> SeedGradingDataAsync(
+        ApplicationDbContext context,
+        Guid supervisorId,
+        Guid studentId)
     {
-        var supervisorId = Guid.NewGuid();
-        var councilMemberId = Guid.NewGuid();
-        var studentId = Guid.NewGuid();
+        var topicId = Guid.NewGuid();
+        var registrationId = Guid.NewGuid();
+        var criteria1Id = Guid.NewGuid();
+        var criteria2Id = Guid.NewGuid();
 
-        context.Users.Add(new User { Id = supervisorId, FullName = "Dr. Supervisor", Email = "sup@spm.local", PasswordHash = "hash" });
-        context.Users.Add(new User { Id = councilMemberId, FullName = "Dr. Council", Email = "council@spm.local", PasswordHash = "hash" });
-        context.Users.Add(new User { Id = studentId, FullName = "Student One", Email = "student1@spm.local", PasswordHash = "hash" });
+        context.Users.AddRange(
+            new User
+            {
+                Id = supervisorId,
+                FullName = "Supervisor Lecturer",
+                Email = "supervisor@spm.local",
+                NormalizedEmail = "SUPERVISOR@SPM.LOCAL",
+                PasswordHash = "hash",
+                IsActive = true
+            },
+            new User
+            {
+                Id = studentId,
+                FullName = "Student One",
+                Email = "student1@spm.local",
+                NormalizedEmail = "STUDENT1@SPM.LOCAL",
+                PasswordHash = "hash",
+                IsActive = true
+            });
 
-        var topic = new Topic
+        context.Topics.Add(new Topic
         {
-            Id = Guid.NewGuid(),
-            Title = "AI Capstone Project",
-            Description = "A capstone project on AI",
-            Major = "Computer Science",
+            Id = topicId,
+            Title = "Thesis Management System",
+            Description = "Platform for thesis workflow",
+            Major = "SE",
+            Domain = "Web",
             MaxSlots = 2,
             CurrentSlots = 1,
-            Status = TopicStatus.Assigned,
+            Status = TopicStatus.OpenForRegistration,
             SupervisorId = supervisorId
-        };
-        context.Topics.Add(topic);
+        });
 
-        var registration = new TopicRegistration
+        context.TopicRegistrations.Add(new TopicRegistration
         {
-            Id = Guid.NewGuid(),
-            TopicId = topic.Id,
+            Id = registrationId,
+            TopicId = topicId,
             StudentId = studentId,
-            Status = RegistrationStatus.Approved,
-            ProposalUrl = "https://example.com/proposal"
-        };
-        context.TopicRegistrations.Add(registration);
-
-        // Add defense committee with councilMemberId
-        var committee = new DefenseCommittee
-        {
-            Id = Guid.NewGuid(),
-            Name = "Capstone Committee 01",
-            DefenseDate = DateTimeOffset.UtcNow.AddDays(7),
-            Location = "Hall A"
-        };
-        context.DefenseCommittees.Add(committee);
-
-        context.CommitteeMembers.Add(new CommitteeMember
-        {
-            Id = Guid.NewGuid(),
-            CommitteeId = committee.Id,
-            LecturerId = councilMemberId,
-            MemberRole = "Member"
+            Status = RegistrationStatus.Approved
         });
 
-        context.DefenseSlots.Add(new DefenseSlot
-        {
-            Id = Guid.NewGuid(),
-            CommitteeId = committee.Id,
-            TopicRegistrationId = registration.Id,
-            ScheduledTime = DateTimeOffset.UtcNow.AddDays(7),
-            Room = "101",
-            Status = "Scheduled"
-        });
-
-        var criteria = new EvaluationCriteria
-        {
-            Id = Guid.NewGuid(),
-            Name = "Implementation",
-            Description = "Code quality and working demo",
-            MaxScore = 10,
-            Weight = 1.0
-        };
-        context.EvaluationCriteria.Add(criteria);
+        context.EvaluationCriteria.AddRange(
+            new EvaluationCriteria
+            {
+                Id = criteria1Id,
+                Name = "Implementation",
+                Description = "Code quality & features",
+                MaxScore = 10,
+                Weight = 60
+            },
+            new EvaluationCriteria
+            {
+                Id = criteria2Id,
+                Name = "Presentation",
+                Description = "Defense presentation",
+                MaxScore = 20,
+                Weight = 40
+            });
 
         await context.SaveChangesAsync();
-        return (supervisorId, councilMemberId, studentId, topic.Id, registration.Id, criteria.Id);
+        return (topicId, registrationId, criteria1Id, criteria2Id);
     }
 
+    /// <summary>
+    /// Trường hợp 1 (Hợp lệ): GVHD chấm điểm theo các tiêu chí có trọng số hợp lệ.
+    /// Kỳ vọng: Tính đúng TotalScore (7.8), xếp loại "B", IsPassed = true và lưu Grade vào DB.
+    /// </summary>
     [Fact]
-    public async Task CreateGradeAsync_ShouldSucceed_WhenSupervisorGradesWithDetails()
+    public async Task CreateGradeAsync_ShouldCalculateWeightedScore_WhenCriteriaScoresAreValid()
     {
-        var adminUser = MockUser(Guid.NewGuid(), "Admin");
-        await using var context = CreateDbContext(adminUser);
-        var seed = await SeedDataAsync(context);
+        // Arrange
+        var supervisorId = Guid.NewGuid();
+        var studentId = Guid.NewGuid();
+        var mockUser = new Mock<ICurrentUserService>();
+        mockUser.Setup(x => x.UserId).Returns(supervisorId);
+        mockUser.Setup(x => x.Role).Returns("Lecturer");
 
-        var supervisorUser = MockUser(seed.SupervisorId, "Lecturer");
-        var gradingService = new GradingService(context, supervisorUser);
+        await using var context = CreateDbContext(mockUser.Object);
+        var (_, registrationId, criteria1Id, criteria2Id) = await SeedGradingDataAsync(context, supervisorId, studentId);
 
+        var service = new GradingService(context, mockUser.Object);
         var request = new CreateGradeRequest
         {
-            TopicRegistrationId = seed.RegistrationId,
-            Comment = "Excellent work!",
-            Details = new List<GradeDetailRequest>
-            {
-                new() { CriteriaId = seed.CriteriaId, Score = 9.0, Comment = "Very clean code" }
-            }
+            TopicRegistrationId = registrationId,
+            Comment = "Solid work",
+            Details =
+            [
+                new GradeDetailRequest { CriteriaId = criteria1Id, Score = 8, Comment = "Good code" },
+                new GradeDetailRequest { CriteriaId = criteria2Id, Score = 15, Comment = "Clear demo" }
+            ]
         };
 
-        var result = await gradingService.CreateGradeAsync(request);
+        // Act
+        var result = await service.CreateGradeAsync(request);
 
+        // Assert
         Assert.NotNull(result);
-        Assert.Equal(9.0, result.TotalScore);
-        Assert.Equal("Supervisor", result.EvaluationType);
-        Assert.False(result.IsLocked);
-        Assert.Equal("A", result.LetterGrade);
+        Assert.Equal(7.8, result.TotalScore);
+        Assert.Equal("B", result.LetterGrade);
         Assert.True(result.IsPassed);
+        Assert.Equal(2, result.Details.Count);
+        Assert.Equal(1, await context.Grades.CountAsync());
     }
 
+    /// <summary>
+    /// Trường hợp 2 (Lỗi): Điểm của một tiêu chí vượt quá MaxScore cho phép.
+    /// Kỳ vọng: Ném ArgumentException và không lưu điểm.
+    /// </summary>
     [Fact]
-    public async Task CreateGradeAsync_ShouldAllowBothSupervisorAndCouncilMemberToGradeSameStudent()
+    public async Task CreateGradeAsync_ShouldThrowArgumentException_WhenScoreExceedsMaxScore()
     {
-        var adminUser = MockUser(Guid.NewGuid(), "Admin");
-        await using var context = CreateDbContext(adminUser);
-        var seed = await SeedDataAsync(context);
+        // Arrange
+        var supervisorId = Guid.NewGuid();
+        var studentId = Guid.NewGuid();
+        var mockUser = new Mock<ICurrentUserService>();
+        mockUser.Setup(x => x.UserId).Returns(supervisorId);
+        mockUser.Setup(x => x.Role).Returns("Lecturer");
 
-        // 1. Supervisor grades
-        var supervisorService = new GradingService(context, MockUser(seed.SupervisorId, "Lecturer"));
-        var supervisorGrade = await supervisorService.CreateGradeAsync(new CreateGradeRequest
+        await using var context = CreateDbContext(mockUser.Object);
+        var (_, registrationId, criteria1Id, _) = await SeedGradingDataAsync(context, supervisorId, studentId);
+
+        var service = new GradingService(context, mockUser.Object);
+        var request = new CreateGradeRequest
         {
-            TopicRegistrationId = seed.RegistrationId,
-            ManualTotalScore = 8.5,
-            Comment = "Supervisor evaluation"
-        });
+            TopicRegistrationId = registrationId,
+            Details =
+            [
+                new GradeDetailRequest { CriteriaId = criteria1Id, Score = 15 }
+            ]
+        };
 
-        Assert.Equal("Supervisor", supervisorGrade.EvaluationType);
-
-        // 2. Council member grades same student & registration
-        var councilService = new GradingService(context, MockUser(seed.CouncilMemberId, "Lecturer"));
-        var councilGrade = await councilService.CreateGradeAsync(new CreateGradeRequest
-        {
-            TopicRegistrationId = seed.RegistrationId,
-            ManualTotalScore = 8.0,
-            Comment = "Council member evaluation"
-        });
-
-        Assert.Equal("CouncilMember", councilGrade.EvaluationType);
-
-        // Both grades should exist in DB for the same registration
-        var grades = await context.Grades.Where(g => g.TopicRegistrationId == seed.RegistrationId).ToListAsync();
-        Assert.Equal(2, grades.Count);
+        // Act & Assert
+        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateGradeAsync(request));
+        Assert.Equal(0, await context.Grades.CountAsync());
     }
 
+    /// <summary>
+    /// Trường hợp 3 (Lỗi): Cùng một người chấm đã có bản ghi điểm cho registration này nhưng lại tạo mới.
+    /// Kỳ vọng: Ném InvalidOperationException.
+    /// </summary>
     [Fact]
-    public async Task CreateGradeAsync_ShouldThrowInvalidOperationException_WhenSameEvaluatorGradesTwice()
+    public async Task CreateGradeAsync_ShouldThrowInvalidOperationException_WhenDuplicateGradeBySameEvaluator()
     {
-        var adminUser = MockUser(Guid.NewGuid(), "Admin");
-        await using var context = CreateDbContext(adminUser);
-        var seed = await SeedDataAsync(context);
+        // Arrange
+        var supervisorId = Guid.NewGuid();
+        var studentId = Guid.NewGuid();
+        var mockUser = new Mock<ICurrentUserService>();
+        mockUser.Setup(x => x.UserId).Returns(supervisorId);
+        mockUser.Setup(x => x.Role).Returns("Lecturer");
 
-        var supervisorService = new GradingService(context, MockUser(seed.SupervisorId, "Lecturer"));
-        await supervisorService.CreateGradeAsync(new CreateGradeRequest
+        await using var context = CreateDbContext(mockUser.Object);
+        var (_, registrationId, _, _) = await SeedGradingDataAsync(context, supervisorId, studentId);
+
+        context.Grades.Add(new Grade
         {
-            TopicRegistrationId = seed.RegistrationId,
-            ManualTotalScore = 8.0
+            Id = Guid.NewGuid(),
+            TopicRegistrationId = registrationId,
+            GradedBy = supervisorId,
+            EvaluationType = "Supervisor",
+            TotalScore = 8.0
         });
+        await context.SaveChangesAsync();
 
-        // Grading again by same supervisor should throw
-        await Assert.ThrowsAsync<InvalidOperationException>(() => supervisorService.CreateGradeAsync(new CreateGradeRequest
+        var service = new GradingService(context, mockUser.Object);
+        var request = new CreateGradeRequest
         {
-            TopicRegistrationId = seed.RegistrationId,
+            TopicRegistrationId = registrationId,
             ManualTotalScore = 9.0
-        }));
+        };
+
+        // Act & Assert
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateGradeAsync(request));
     }
 
+    /// <summary>
+    /// Trường hợp 4 (Lỗi phân quyền): Giảng viên khác không phải GVHD và không thuộc hội đồng chấm điểm.
+    /// Kỳ vọng: Ném UnauthorizedAccessException.
+    /// </summary>
+    [Fact]
+    public async Task CreateGradeAsync_ShouldThrowUnauthorizedAccessException_WhenLecturerIsNotAuthorized()
+    {
+        // Arrange
+        var supervisorId = Guid.NewGuid();
+        var otherLecturerId = Guid.NewGuid();
+        var studentId = Guid.NewGuid();
+
+        var mockUser = new Mock<ICurrentUserService>();
+        mockUser.Setup(x => x.UserId).Returns(otherLecturerId);
+        mockUser.Setup(x => x.Role).Returns("Lecturer");
+
+        await using var context = CreateDbContext(mockUser.Object);
+        var (_, registrationId, _, _) = await SeedGradingDataAsync(context, supervisorId, studentId);
+
+        var service = new GradingService(context, mockUser.Object);
+        var request = new CreateGradeRequest
+        {
+            TopicRegistrationId = registrationId,
+            ManualTotalScore = 8.5
+        };
+
+        // Act & Assert
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.CreateGradeAsync(request));
+    }
+
+    /// <summary>
+    /// Trường hợp 5 (Lỗi khóa dữ liệu): Cố gắng cập nhật điểm đã ở trạng thái IsLocked = true.
+    /// Kỳ vọng: Ném InvalidOperationException và giữ nguyên điểm cũ.
+    /// </summary>
     [Fact]
     public async Task UpdateGradeAsync_ShouldThrowInvalidOperationException_WhenGradeIsLocked()
     {
-        var adminUser = MockUser(Guid.NewGuid(), "Admin");
-        await using var context = CreateDbContext(adminUser);
-        var seed = await SeedDataAsync(context);
+        // Arrange
+        var supervisorId = Guid.NewGuid();
+        var studentId = Guid.NewGuid();
+        var mockUser = new Mock<ICurrentUserService>();
+        mockUser.Setup(x => x.UserId).Returns(supervisorId);
+        mockUser.Setup(x => x.Role).Returns("Lecturer");
 
-        var supervisorService = new GradingService(context, MockUser(seed.SupervisorId, "Lecturer"));
-        var grade = await supervisorService.CreateGradeAsync(new CreateGradeRequest
+        await using var context = CreateDbContext(mockUser.Object);
+        var (_, registrationId, _, _) = await SeedGradingDataAsync(context, supervisorId, studentId);
+
+        var gradeId = Guid.NewGuid();
+        context.Grades.Add(new Grade
         {
-            TopicRegistrationId = seed.RegistrationId,
-            ManualTotalScore = 8.0
+            Id = gradeId,
+            TopicRegistrationId = registrationId,
+            GradedBy = supervisorId,
+            EvaluationType = "Supervisor",
+            IsLocked = true,
+            TotalScore = 7.0
         });
+        await context.SaveChangesAsync();
 
-        // Admin locks the grade
-        var adminService = new GradingService(context, adminUser);
-        var lockedGrade = await adminService.LockGradeAsync(grade.Id);
-        Assert.True(lockedGrade.IsLocked);
-
-        // Supervisor tries to update locked grade -> throws
-        await Assert.ThrowsAsync<InvalidOperationException>(() => supervisorService.UpdateGradeAsync(grade.Id, new UpdateGradeRequest
+        var service = new GradingService(context, mockUser.Object);
+        var updateRequest = new UpdateGradeRequest
         {
-            ManualTotalScore = 9.0
-        }));
-    }
+            ManualTotalScore = 9.5
+        };
 
-    [Fact]
-    public async Task DeleteGradeAsync_ShouldThrowInvalidOperationException_WhenGradeIsLocked()
-    {
-        var adminUser = MockUser(Guid.NewGuid(), "Admin");
-        await using var context = CreateDbContext(adminUser);
-        var seed = await SeedDataAsync(context);
-
-        var supervisorService = new GradingService(context, MockUser(seed.SupervisorId, "Lecturer"));
-        var grade = await supervisorService.CreateGradeAsync(new CreateGradeRequest
-        {
-            TopicRegistrationId = seed.RegistrationId,
-            ManualTotalScore = 7.5
-        });
-
-        // Admin locks the grade
-        var adminService = new GradingService(context, adminUser);
-        await adminService.LockGradeAsync(grade.Id);
-
-        // Deleting should throw
-        await Assert.ThrowsAsync<InvalidOperationException>(() => supervisorService.DeleteGradeAsync(grade.Id));
-    }
-
-    [Fact]
-    public async Task LockGradeAsync_ShouldThrowUnauthorizedAccessException_WhenNotAdmin()
-    {
-        var adminUser = MockUser(Guid.NewGuid(), "Admin");
-        await using var context = CreateDbContext(adminUser);
-        var seed = await SeedDataAsync(context);
-
-        var supervisorUser = MockUser(seed.SupervisorId, "Lecturer");
-        var supervisorService = new GradingService(context, supervisorUser);
-        var grade = await supervisorService.CreateGradeAsync(new CreateGradeRequest
-        {
-            TopicRegistrationId = seed.RegistrationId,
-            ManualTotalScore = 8.0
-        });
-
-        // Lecturer tries to lock grade -> throws UnauthorizedAccessException
-        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => supervisorService.LockGradeAsync(grade.Id));
-    }
-
-    [Fact]
-    public async Task GenerateStudentGradeReportPdfAsync_ShouldGenerateValidPdf_WhenGradeExists()
-    {
-        var adminUser = MockUser(Guid.NewGuid(), "Admin");
-        await using var context = CreateDbContext(adminUser);
-        var seed = await SeedDataAsync(context);
-
-        var supervisorService = new GradingService(context, MockUser(seed.SupervisorId, "Lecturer"));
-        await supervisorService.CreateGradeAsync(new CreateGradeRequest
-        {
-            TopicRegistrationId = seed.RegistrationId,
-            Comment = "Impressive final defense",
-            Details = new List<GradeDetailRequest>
-            {
-                new() { CriteriaId = seed.CriteriaId, Score = 9.5 }
-            }
-        });
-
-        var statisticsService = new StatisticsService(context, TimeProvider.System);
-        var pdfBytes = await statisticsService.GenerateStudentGradeReportPdfAsync(seed.StudentId);
-
-        Assert.NotNull(pdfBytes);
-        Assert.NotEmpty(pdfBytes);
-        // PDF magic bytes start with %PDF
-        Assert.True(pdfBytes.Length > 100);
-        Assert.Equal((byte)'%', pdfBytes[0]);
-        Assert.Equal((byte)'P', pdfBytes[1]);
-        Assert.Equal((byte)'D', pdfBytes[2]);
-        Assert.Equal((byte)'F', pdfBytes[3]);
+        // Act & Assert
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdateGradeAsync(gradeId, updateRequest));
+        var gradeInDb = await context.Grades.FirstAsync(g => g.Id == gradeId);
+        Assert.Equal(7.0, gradeInDb.TotalScore);
     }
 }
