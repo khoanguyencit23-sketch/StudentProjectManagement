@@ -1,5 +1,5 @@
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../../../services/api";
 import "./login.css";
@@ -18,7 +18,7 @@ function Login() {
     const [requestedRole, setRequestedRole] = useState("Student");
     const googleButtonRef = useRef(null);
 
-    const saveAuthAndRedirect = (userData) => {
+    const saveAuthAndRedirect = useCallback((userData) => {
         localStorage.setItem("accessToken", userData.accessToken);
         if (userData.refreshToken) localStorage.setItem("refreshToken", userData.refreshToken);
         localStorage.setItem("user", JSON.stringify({
@@ -29,9 +29,9 @@ function Login() {
         navigate(role === "admin" ? "/admin/dashboard" :
             role === "lecturer" ? "/lecturer/dashboard" :
             role === "student" ? "/student/dashboard" : "/");
-    };
+    }, [navigate]);
 
-    const handleGoogleCredential = async (credentialResponse) => {
+    const handleGoogleCredential = useCallback(async (credentialResponse) => {
         setError(""); setGoogleLoading(true);
         try {
             const response = await api.post("/api/v1/Auth/google", { idToken: credentialResponse.credential });
@@ -46,7 +46,7 @@ function Login() {
             saveAuthAndRedirect(data);
         } catch (err) { setError(err.response?.data?.message || err.message || "Google sign-in failed."); }
         finally { setGoogleLoading(false); }
-    };
+    }, [saveAuthAndRedirect]);
 
     const completeGoogleRegistration = async () => {
         if (!googleRegistration || !universityId) { setError("Select your university."); return; }
@@ -81,7 +81,7 @@ function Login() {
         return () => {
             if (script.parentNode) script.parentNode.removeChild(script);
         };
-    }, []);
+    }, [handleGoogleCredential]);
 
     const handleSubmit = async (event) => {
         event.preventDefault();
