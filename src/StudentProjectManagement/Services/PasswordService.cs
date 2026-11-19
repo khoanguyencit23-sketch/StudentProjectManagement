@@ -140,7 +140,27 @@ public sealed class PasswordService : IPasswordService
             (x.Purpose == OtpPurpose.PasswordSetup || x.Purpose == OtpPurpose.PasswordRecovery) &&
             x.ConsumedAt == null && x.InvalidatedAt == null).ToListAsync(ct);
         foreach (var item in others) item.InvalidatedAt = now;
+        _db.AuditLogs.Add(new AuditLog
+        {
+            ActorUserId = user.Id,
+            Action = otp.Purpose == OtpPurpose.PasswordSetup ? "PASSWORD_SETUP_COMPLETED" : "PASSWORD_RECOVERY_COMPLETED",
+            EntityName = "User",
+            EntityId = user.Id,
+            BeforeData = System.Text.Json.JsonSerializer.Serialize(new { PasswordConfigured = otp.Purpose == OtpPurpose.PasswordRecovery }),
+            AfterData = System.Text.Json.JsonSerializer.Serialize(new { PasswordChanged = true, RefreshTokensRevoked = true })
+        });
         await _db.SaveChangesAsync(ct);
+
+        try
+        {
+            await _email.SendEmailAsync(user.Email, "Your password was changed",
+                "The password for your Student Project Management account was successfully changed. All existing refresh sessions have been revoked. If you did not make this change, contact the administrator immediately.",
+                ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Password-change notification could not be delivered for user {UserId}.", user.Id);
+        }
     }
 
     private string Hash(string email, OtpPurpose purpose, string code)
