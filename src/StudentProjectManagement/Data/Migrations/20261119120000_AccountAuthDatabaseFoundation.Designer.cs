@@ -597,15 +597,15 @@ namespace StudentProjectManagement.Data.Migrations
             modelBuilder.Entity("StudentProjectManagement.Models.User", b =>
                 {
                     b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
-                    b.Property<string>("AccountStatus").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)").HasDefaultValue("Active");
+                    b.Property<global::StudentProjectManagement.Models.AccountStatus>("AccountStatus").IsRequired().HasConversion<string>().HasMaxLength(30).HasColumnType("nvarchar(30)").HasDefaultValue(global::StudentProjectManagement.Models.AccountStatus.Active).HasSentinel((global::StudentProjectManagement.Models.AccountStatus)0);
                     b.Property<DateTimeOffset?>("ApprovedAt").HasColumnType("datetimeoffset");
                     b.Property<Guid?>("ApprovedByUserId").HasColumnType("uniqueidentifier");
-                    b.Property<string>("ApprovalStatus").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)").HasDefaultValue("Approved");
+                    b.Property<global::StudentProjectManagement.Models.ApprovalStatus>("ApprovalStatus").IsRequired().HasConversion<string>().HasMaxLength(30).HasColumnType("nvarchar(30)").HasDefaultValue(global::StudentProjectManagement.Models.ApprovalStatus.Approved).HasSentinel((global::StudentProjectManagement.Models.ApprovalStatus)0);
                     b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
                     b.Property<Guid?>("CreatedBy").HasColumnType("uniqueidentifier");
                     b.Property<string>("Department").HasColumnType("nvarchar(max)");
                     b.Property<string>("Email").IsRequired().HasMaxLength(256).HasColumnType("nvarchar(256)");
-                    b.Property<string>("EmailVerificationStatus").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)").HasDefaultValue("Verified");
+                    b.Property<global::StudentProjectManagement.Models.EmailVerificationStatus>("EmailVerificationStatus").IsRequired().HasConversion<string>().HasMaxLength(30).HasColumnType("nvarchar(30)").HasDefaultValue(global::StudentProjectManagement.Models.EmailVerificationStatus.Verified).HasSentinel((global::StudentProjectManagement.Models.EmailVerificationStatus)0);
                     b.Property<string>("FullName").IsRequired().HasMaxLength(150).HasColumnType("nvarchar(150)");
                     b.Property<bool>("IsDeleted").HasColumnType("bit");
                     b.Property<string>("NormalizedEmail").IsRequired().HasMaxLength(256).HasColumnType("nvarchar(256)");
@@ -888,7 +888,7 @@ namespace StudentProjectManagement.Data.Migrations
                     b.Property<DateTimeOffset?>("InvalidatedAt").HasColumnType("datetimeoffset");
                     b.Property<int>("MaxAttempts").ValueGeneratedOnAdd().HasColumnType("int").HasDefaultValue(5);
                     b.Property<string>("NormalizedEmail").IsRequired().HasMaxLength(256).HasColumnType("nvarchar(256)");
-                    b.Property<string>("Purpose").IsRequired().HasMaxLength(50).HasColumnType("nvarchar(50)");
+                    b.Property<global::StudentProjectManagement.Models.OtpPurpose>("Purpose").IsRequired().HasConversion<string>().HasMaxLength(50).HasColumnType("nvarchar(50)");
                     b.Property<DateTimeOffset>("ResendAvailableAt").HasColumnType("datetimeoffset");
                     b.Property<DateTimeOffset?>("UpdatedAt").HasColumnType("datetimeoffset");
                     b.Property<Guid?>("UpdatedBy").HasColumnType("uniqueidentifier");
@@ -925,15 +925,15 @@ namespace StudentProjectManagement.Data.Migrations
             modelBuilder.Entity("StudentProjectManagement.Models.AccountApprovalHistory", b =>
                 {
                     b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
-                    b.Property<string>("Action").IsRequired().HasMaxLength(30).HasColumnType("nvarchar(30)");
+                    b.Property<global::StudentProjectManagement.Models.ApprovalHistoryAction>("Action").IsRequired().HasConversion<string>().HasMaxLength(30).HasColumnType("nvarchar(30)");
                     b.Property<Guid?>("ActorUserId").HasColumnType("uniqueidentifier");
                     b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
                     b.Property<Guid?>("CreatedBy").HasColumnType("uniqueidentifier");
                     b.Property<bool>("IsDeleted").HasColumnType("bit");
-                    b.Property<string>("NewApprovalStatus").HasMaxLength(30).HasColumnType("nvarchar(30)");
+                    b.Property<global::StudentProjectManagement.Models.ApprovalStatus?>("NewApprovalStatus").HasConversion<string>().HasMaxLength(30).HasColumnType("nvarchar(30)");
                     b.Property<string>("NewRole").HasMaxLength(50).HasColumnType("nvarchar(50)");
                     b.Property<string>("Notes").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
-                    b.Property<string>("PreviousApprovalStatus").HasMaxLength(30).HasColumnType("nvarchar(30)");
+                    b.Property<global::StudentProjectManagement.Models.ApprovalStatus?>("PreviousApprovalStatus").HasConversion<string>().HasMaxLength(30).HasColumnType("nvarchar(30)");
                     b.Property<string>("PreviousRole").HasMaxLength(50).HasColumnType("nvarchar(50)");
                     b.Property<string>("RejectionReason").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
                     b.Property<string>("RequestedRole").HasMaxLength(50).HasColumnType("nvarchar(50)");

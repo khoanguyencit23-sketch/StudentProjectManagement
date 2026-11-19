@@ -81,7 +81,7 @@ public sealed class AuthService : IAuthService
         var normalizedEmail = NormalizeEmail(request.Email);
         var user = await LoadUserByEmailAsync(normalizedEmail, cancellationToken);
 
-        if (user is null || user.PasswordHash is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+        if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
         {
             // Không tiết lộ email có tồn tại hay không.
             throw new UnauthorizedAccessException("Email or password is incorrect.");

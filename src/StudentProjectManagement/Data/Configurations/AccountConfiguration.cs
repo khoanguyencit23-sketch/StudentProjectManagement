@@ -17,11 +17,17 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(x => x.PasswordHash).HasMaxLength(500).IsRequired(false);
 
         builder.Property(x => x.EmailVerificationStatus)
-            .HasConversion<string>().HasMaxLength(30).HasDefaultValue(EmailVerificationStatus.Verified);
+            .HasConversion<string>().HasMaxLength(30)
+            .HasDefaultValue(EmailVerificationStatus.Verified)
+            .HasSentinel((EmailVerificationStatus)0);
         builder.Property(x => x.ApprovalStatus)
-            .HasConversion<string>().HasMaxLength(30).HasDefaultValue(ApprovalStatus.Approved);
+            .HasConversion<string>().HasMaxLength(30)
+            .HasDefaultValue(ApprovalStatus.Approved)
+            .HasSentinel((ApprovalStatus)0);
         builder.Property(x => x.AccountStatus)
-            .HasConversion<string>().HasMaxLength(30).HasDefaultValue(AccountStatus.Active);
+            .HasConversion<string>().HasMaxLength(30)
+            .HasDefaultValue(AccountStatus.Active)
+            .HasSentinel((AccountStatus)0);
         builder.Property(x => x.RequestedRole).HasMaxLength(50);
         builder.Property(x => x.RejectionReason).HasMaxLength(1000);
         builder.Property(x => x.RefreshTokenHash).HasMaxLength(64);
