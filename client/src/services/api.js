@@ -187,7 +187,7 @@ export const adminApi = {
     getUserById: (id) => api.get(`/api/v1/Admin/users/${id}`),
     createUser: (data) => api.post("/api/v1/Admin/users", data),
     updateUser: (id, data) => api.put(`/api/v1/Admin/users/${id}`, data),
-    toggleUserStatus: (id) => api.patch(`/api/v1/Admin/users/${id}/toggle-status`),
+    toggleUserStatus: (id, isActive, reason) => api.patch(`/api/v1/AdminAccount/${id}/status`, { isActive, reason }),
     deleteUser: (id) => api.delete(`/api/v1/Admin/users/${id}`),
 };
 

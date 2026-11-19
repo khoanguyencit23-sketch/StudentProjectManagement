@@ -195,7 +195,9 @@ function AdminUsers() {
 
     const toggleUserStatus = async (userId) => {
         try {
-            await adminApi.toggleUserStatus(userId);
+            const currentUser = users.find((item) => item.id === userId);
+            if (!currentUser) return;
+            await adminApi.toggleUserStatus(userId, currentUser.status !== "Active", "Status changed by administrator.");
             setUsers((prev) =>
                 prev.map((u) =>
                     u.id === userId
@@ -203,7 +205,8 @@ function AdminUsers() {
                         : u
                 )
             );
-        } catch {
+        } catch (error) {
+            console.error("Could not update account status:", error);
             // Local fallback toggle
             setUsers((previous) =>
                 previous.map((user) =>
