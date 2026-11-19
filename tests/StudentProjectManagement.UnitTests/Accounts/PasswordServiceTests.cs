@@ -1,0 +1,170 @@
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Moq;
+using StudentProjectManagement.Data;
+using StudentProjectManagement.DTOs.Auth;
+using StudentProjectManagement.Models;
+using StudentProjectManagement.Services;
+using StudentProjectManagement.Services.Interfaces;
+
+namespace StudentProjectManagement.UnitTests.Accounts;
+
+public sealed class PasswordServiceTests
+{
+    [Fact]
+    public async Task GoogleOnlyAccount_CanSetPassword_AndRefreshSessionIsRevoked()
+    {
+        await using var db = CreateDb();
+        var user = new User
+        {
+            FullName = "Google User",
+            Email = "google@eiu.edu.vn",
+            NormalizedEmail = "GOOGLE@EIU.EDU.VN",
+            PasswordHash = null,
+            RefreshTokenHash = "old-refresh-hash",
+            RefreshTokenExpiresAt = DateTimeOffset.UtcNow.AddDays(2)
+        };
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        var sender = new FakeEmailSender();
+        var service = CreateService(db, sender);
+        await service.SendPasswordOtpAsync(new SendPasswordOtpRequest { Email = user.Email }, null);
+        var otp = ExtractOtp(sender.Body);
+
+        await service.ResetPasswordAsync(new ResetPasswordRequest
+        {
+            Email = user.Email,
+            Otp = otp,
+            NewPassword = "NewPassword123"
+        }, null);
+
+        var saved = await db.Users.SingleAsync(x => x.Id == user.Id);
+        Assert.NotNull(saved.PasswordHash);
+        Assert.True(BCrypt.Net.BCrypt.Verify("NewPassword123", saved.PasswordHash));
+        Assert.Null(saved.RefreshTokenHash);
+        Assert.Null(saved.RefreshTokenExpiresAt);
+        Assert.NotNull(await db.OneTimePasswords.SingleAsync(x => x.UserId == user.Id).ConsumedAt);
+    }
+
+    [Fact]
+    public async Task ExistingPasswordAccount_UsesRecoveryPurpose()
+    {
+        await using var db = CreateDb();
+        var user = CreateUser("student@eiu.edu.vn", "OldPassword123");
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        var sender = new FakeEmailSender();
+        var service = CreateService(db, sender);
+        await service.SendPasswordOtpAsync(new SendPasswordOtpRequest { Email = user.Email }, null);
+
+        var challenge = await db.OneTimePasswords.SingleAsync();
+        Assert.Equal(OtpPurpose.PasswordRecovery, challenge.Purpose);
+        Assert.DoesNotContain(ExtractOtp(sender.Body), challenge.CodeHash);
+    }
+
+    [Fact]
+    public async Task InvalidOtp_IncrementsAttemptCount_AndDoesNotChangePassword()
+    {
+        await using var db = CreateDb();
+        var user = CreateUser("student@eiu.edu.vn", "OldPassword123");
+        var originalHash = user.PasswordHash;
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        var sender = new FakeEmailSender();
+        var service = CreateService(db, sender);
+        await service.SendPasswordOtpAsync(new SendPasswordOtpRequest { Email = user.Email }, null);
+        var generated = ExtractOtp(sender.Body);
+        var invalid = generated == "000000" ? "999999" : "000000";
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.ResetPasswordAsync(
+            new ResetPasswordRequest { Email = user.Email, Otp = invalid, NewPassword = "NewPassword123" }, null));
+
+        var challenge = await db.OneTimePasswords.SingleAsync();
+        Assert.Equal(1, challenge.FailedAttempts);
+        Assert.Equal(originalHash, (await db.Users.SingleAsync(x => x.Id == user.Id)).PasswordHash);
+    }
+
+    [Fact]
+    public async Task UsedOtp_CannotBeReused()
+    {
+        await using var db = CreateDb();
+        var user = CreateUser("student@eiu.edu.vn", null);
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        var sender = new FakeEmailSender();
+        var service = CreateService(db, sender);
+        await service.SendPasswordOtpAsync(new SendPasswordOtpRequest { Email = user.Email }, null);
+        var otp = ExtractOtp(sender.Body);
+        var request = new ResetPasswordRequest { Email = user.Email, Otp = otp, NewPassword = "NewPassword123" };
+
+        await service.ResetPasswordAsync(request, null);
+        await Assert.ThrowsAsync<ArgumentException>(() => service.ResetPasswordAsync(request, null));
+    }
+
+    [Fact]
+    public async Task AuthenticatedUser_CannotRequestOtpForAnotherEmail()
+    {
+        await using var db = CreateDb();
+        var user = CreateUser("student@eiu.edu.vn", null);
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+        var service = CreateService(db, new FakeEmailSender());
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            service.SendPasswordOtpAsync(
+                new SendPasswordOtpRequest { Email = "other@eiu.edu.vn" }, user.Id));
+    }
+
+    private static ApplicationDbContext CreateDb()
+    {
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        var currentUser = new Mock<ICurrentUserService>();
+        currentUser.SetupGet(x => x.UserId).Returns((Guid?)null);
+        return new ApplicationDbContext(options, currentUser.Object);
+    }
+
+    private static User CreateUser(string email, string? password)
+    {
+        return new User
+        {
+            FullName = "Test User",
+            Email = email,
+            NormalizedEmail = email.Trim().ToUpperInvariant(),
+            PasswordHash = password is null ? null : BCrypt.Net.BCrypt.HashPassword(password)
+        };
+    }
+
+    private static PasswordService CreateService(ApplicationDbContext db, FakeEmailSender sender)
+    {
+        var options = Options.Create(new OtpOptions
+        {
+            Length = 6, ExpirationMinutes = 5, MaxAttempts = 5, ResendIntervalSeconds = 60,
+            HashKey = "TEST_ONLY_OTP_HASH_KEY_WITH_AT_LEAST_32_BYTES_123456789"
+        });
+        return new PasswordService(db, sender, options, TimeProvider.System);
+    }
+
+    private static string ExtractOtp(string? body)
+    {
+        var match = Regex.Match(body ?? string.Empty, @"(?<!\d)\d{6}(?!\d)");
+        Assert.True(match.Success, "The fake email should contain a six-digit OTP.");
+        return match.Value;
+    }
+
+    private sealed class FakeEmailSender : IEmailSender
+    {
+        public string? Body { get; private set; }
+        public Task SendEmailAsync(string recipient, string subject, string plainTextBody,
+            CancellationToken cancellationToken = default)
+        {
+            Body = plainTextBody;
+            return Task.CompletedTask;
+        }
+    }
+}
