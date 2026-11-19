@@ -31,7 +31,36 @@ function Login() {
             role === "student" ? "/student/dashboard" : "/");
     };
 
-    const handleGoogleCredential = async (credentialResponse) => {\n        setError(""); setGoogleLoading(true);\n        try {\n            const response = await api.post("/api/v1/Auth/google", { idToken: credentialResponse.credential });\n            const data = response.data?.data;\n            if (data?.requiresRegistration) {\n                const universityResponse = await api.get("/api/v1/Universities");\n                setUniversities(universityResponse.data?.data || []);\n                setGoogleRegistration({ idToken: credentialResponse.credential, fullName: data.fullName, email: data.email });\n                return;\n            }\n            if (!data?.accessToken) throw new Error("Google sign-in did not return an application token.");\n            saveAuthAndRedirect(data);\n        } catch (err) { setError(err.response?.data?.message || err.message || "Google sign-in failed."); }\n        finally { setGoogleLoading(false); }\n    };\n\n    const completeGoogleRegistration = async () => {\n        if (!googleRegistration || !universityId) { setError("Select your university."); return; }\n        setGoogleLoading(true); setError("");\n        try {\n            const response = await api.post("/api/v1/Auth/google", { ...googleRegistration, universityId, requestedRole });\n            const data = response.data?.data;\n            if (!data?.accessToken) throw new Error("Google registration did not return an application token.");\n            saveAuthAndRedirect(data);\n        } catch (err) { setError(err.response?.data?.message || err.message || "Google registration failed."); }\n        finally { setGoogleLoading(false); }\n    };\n\n    useEffect(() => {
+    const handleGoogleCredential = async (credentialResponse) => {
+        setError(""); setGoogleLoading(true);
+        try {
+            const response = await api.post("/api/v1/Auth/google", { idToken: credentialResponse.credential });
+            const data = response.data?.data;
+            if (data?.requiresRegistration) {
+                const universityResponse = await api.get("/api/v1/Universities");
+                setUniversities(universityResponse.data?.data || []);
+                setGoogleRegistration({ idToken: credentialResponse.credential, fullName: data.fullName, email: data.email });
+                return;
+            }
+            if (!data?.accessToken) throw new Error("Google sign-in did not return an application token.");
+            saveAuthAndRedirect(data);
+        } catch (err) { setError(err.response?.data?.message || err.message || "Google sign-in failed."); }
+        finally { setGoogleLoading(false); }
+    };
+
+    const completeGoogleRegistration = async () => {
+        if (!googleRegistration || !universityId) { setError("Select your university."); return; }
+        setGoogleLoading(true); setError("");
+        try {
+            const response = await api.post("/api/v1/Auth/google", { ...googleRegistration, universityId, requestedRole });
+            const data = response.data?.data;
+            if (!data?.accessToken) throw new Error("Google registration did not return an application token.");
+            saveAuthAndRedirect(data);
+        } catch (err) { setError(err.response?.data?.message || err.message || "Google registration failed."); }
+        finally { setGoogleLoading(false); }
+    };
+
+    useEffect(() => {
         const script = document.createElement("script");
         script.src = "https://accounts.google.com/gsi/client";
         script.async = true;
