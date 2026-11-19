@@ -232,6 +232,7 @@ public sealed class AuthService : IAuthService
             FullName = user.FullName,
             Email = user.Email,
             Role = roleName,
+            RequestedRole = user.RequestedRole,
             EmailVerificationStatus = user.EmailVerificationStatus.ToString(),
             ApprovalStatus = user.ApprovalStatus.ToString(),
             AccountStatus = user.AccountStatus.ToString(),
