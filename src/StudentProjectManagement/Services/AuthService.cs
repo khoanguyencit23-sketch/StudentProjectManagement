@@ -126,6 +126,19 @@ public sealed class AuthService : IAuthService
         }
         else
         {
+            if (!string.Equals(user!.Email, identity.Email, StringComparison.OrdinalIgnoreCase))
+                throw new UnauthorizedAccessException("Google email does not match the linked local account.");
+
+            if (user.UniversityId is not Guid linkedUniversityId)
+                throw new InvalidOperationException("The linked account is not associated with a university.");
+
+            var linkedUniversity = await _dbContext.Universities
+                .Include(x => x.EmailDomains)
+                .SingleOrDefaultAsync(x => x.Id == linkedUniversityId, cancellationToken);
+
+            if (linkedUniversity is null || !IsUniversityEmail(identity.Email, linkedUniversity, requireActive: false))
+                throw new UnauthorizedAccessException("Google email domain does not match the linked account's university.");
+
             externalLogin!.LastUsedAt = DateTimeOffset.UtcNow;
             externalLogin.ProviderEmail = identity.Email;
             externalLogin.IsEmailVerified = true;
@@ -143,14 +156,14 @@ public sealed class AuthService : IAuthService
         return await IssueTokensAsync(user, roleName, cancellationToken);
     }
 
-    private static bool IsUniversityEmail(string email, University university)
+    private static bool IsUniversityEmail(string email, University university, bool requireActive = true)
     {
         var atIndex = email.LastIndexOf('@');
         if (atIndex <= 0 || atIndex == email.Length - 1)
             return false;
 
         var domain = email[(atIndex + 1)..].Trim().TrimEnd('.').ToLowerInvariant();
-        return university.IsActive && university.EmailDomains.Any(x =>
+        return (!requireActive || university.IsActive) && university.EmailDomains.Any(x =>
             x.IsActive && !x.IsDeleted &&
             string.Equals(x.NormalizedDomain, domain, StringComparison.OrdinalIgnoreCase));
     }
