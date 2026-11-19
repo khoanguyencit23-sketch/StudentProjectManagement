@@ -26,8 +26,12 @@ public sealed class TopicService : ITopicService
     {
         var query = _context.Topics
             .Include(t => t.Supervisor)
+            .Include(t => t.ProposedByStudent)
             .AsNoTracking()
             .AsQueryable();
+
+        // Mặc định lọc bỏ các đề tài do sinh viên đề xuất khỏi danh sách đề tài công khai
+        query = query.Where(t => !t.IsStudentProposal);
 
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
@@ -90,6 +94,7 @@ public sealed class TopicService : ITopicService
     {
         var topic = await _context.Topics
             .Include(t => t.Supervisor)
+            .Include(t => t.ProposedByStudent)
             .AsNoTracking()
             .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
 
@@ -280,6 +285,99 @@ public sealed class TopicService : ITopicService
         return MapRegistrationToDto(registration);
     }
 
+    public async Task<TopicRegistrationDto> ProposeTopicAsync(
+        ProposeTopicRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (_currentUserService.UserId is not Guid studentId)
+        {
+            throw new UnauthorizedAccessException("User is not authenticated.");
+        }
+
+        var hasApproved = await _context.TopicRegistrations
+            .AnyAsync(r => r.StudentId == studentId && r.Status == RegistrationStatus.Approved, cancellationToken);
+
+        if (hasApproved)
+        {
+            throw new InvalidOperationException("Student already has an approved topic registration in the system.");
+        }
+
+        var supervisorExists = await _context.Users
+            .AnyAsync(u => u.Id == request.SupervisorId, cancellationToken);
+
+        if (!supervisorExists)
+        {
+            throw new KeyNotFoundException($"Supervisor with ID '{request.SupervisorId}' was not found.");
+        }
+
+        var strategy = _context.Database.CreateExecutionStrategy();
+
+        return await strategy.ExecuteAsync(async () =>
+        {
+            await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+
+            var topic = new Topic
+            {
+                Title = request.Title.Trim(),
+                Description = request.Description.Trim(),
+                Major = request.Major.Trim(),
+                Domain = request.Domain.Trim(),
+                SupervisorId = request.SupervisorId,
+                ProposedByStudentId = studentId,
+                IsStudentProposal = true,
+                Status = TopicStatus.PendingApproval,
+                MaxSlots = 1,
+                CurrentSlots = 0
+            };
+
+            _context.Topics.Add(topic);
+            await _context.SaveChangesAsync(cancellationToken);
+
+            var registration = new TopicRegistration
+            {
+                TopicId = topic.Id,
+                StudentId = studentId,
+                ProposalUrl = request.ProposalUrl.Trim(),
+                Status = RegistrationStatus.Pending
+            };
+
+            _context.TopicRegistrations.Add(registration);
+            await _context.SaveChangesAsync(cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+
+            await _context.Entry(registration)
+                .Reference(r => r.Topic)
+                .LoadAsync(cancellationToken);
+
+            await _context.Entry(registration)
+                .Reference(r => r.Student)
+                .LoadAsync(cancellationToken);
+
+            return MapRegistrationToDto(registration);
+        });
+    }
+
+    public async Task<IReadOnlyCollection<LecturerOptionDto>> GetLecturersAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var lecturerRoleName = nameof(UserRole.Lecturer);
+        var lecturers = await _context.Users
+            .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
+            .AsNoTracking()
+            .Where(u => u.UserRoles.Any(ur => ur.Role.Name == lecturerRoleName) && u.IsActive && !u.IsDeleted)
+            .OrderBy(u => u.FullName)
+            .ToListAsync(cancellationToken);
+
+        return lecturers.Select(u => new LecturerOptionDto
+        {
+            Id = u.Id,
+            FullName = u.FullName,
+            Email = u.Email,
+            Department = u.Department
+        }).ToList();
+    }
+
     public async Task<IReadOnlyCollection<TopicRegistrationDto>> GetTopicRegistrationsAsync(
         Guid topicId,
         CancellationToken cancellationToken = default)
@@ -425,7 +523,7 @@ public sealed class TopicService : ITopicService
                     topic.CurrentSlots = Math.Max(0, topic.CurrentSlots - 1);
                     if (topic.Status == TopicStatus.Assigned && topic.CurrentSlots < topic.MaxSlots)
                     {
-                        topic.Status = TopicStatus.OpenForRegistration;
+                        topic.Status = topic.IsStudentProposal ? TopicStatus.PendingApproval : TopicStatus.OpenForRegistration;
                     }
                 }
 
@@ -438,7 +536,7 @@ public sealed class TopicService : ITopicService
                     topic.CurrentSlots = Math.Max(0, topic.CurrentSlots - 1);
                     if (topic.Status == TopicStatus.Assigned && topic.CurrentSlots < topic.MaxSlots)
                     {
-                        topic.Status = TopicStatus.OpenForRegistration;
+                        topic.Status = topic.IsStudentProposal ? TopicStatus.PendingApproval : TopicStatus.OpenForRegistration;
                     }
                 }
 
@@ -466,6 +564,9 @@ public sealed class TopicService : ITopicService
             Status = topic.Status,
             SupervisorId = topic.SupervisorId,
             SupervisorName = topic.Supervisor?.FullName ?? string.Empty,
+            IsStudentProposal = topic.IsStudentProposal,
+            ProposedByStudentId = topic.ProposedByStudentId,
+            ProposedByStudentName = topic.ProposedByStudent?.FullName,
             CreatedAt = topic.CreatedAt,
             UpdatedAt = topic.UpdatedAt
         };
@@ -482,6 +583,7 @@ public sealed class TopicService : ITopicService
             StudentName = registration.Student?.FullName ?? string.Empty,
             StudentEmail = registration.Student?.Email ?? string.Empty,
             ProposalUrl = registration.ProposalUrl,
+            IsStudentProposal = registration.Topic?.IsStudentProposal ?? false,
             Status = registration.Status,
             ReviewNotes = registration.ReviewNotes,
             CreatedAt = registration.CreatedAt,

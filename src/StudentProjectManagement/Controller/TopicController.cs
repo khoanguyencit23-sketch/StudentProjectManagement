@@ -83,6 +83,24 @@ public sealed class TopicController : BaseApiController
             created: true);
     }
 
+    [HttpPost("propose")]
+    [Authorize(Roles = "Student")]
+    public async Task<IActionResult> Propose(
+        [FromBody] ProposeTopicRequest request,
+        CancellationToken cancellationToken)
+    {
+        return await ExecuteAsync(
+            () => _topicService.ProposeTopicAsync(request, cancellationToken),
+            "Student topic proposal submitted successfully.",
+            created: true);
+    }
+
+    [HttpGet("supervisors")]
+    public async Task<IActionResult> GetSupervisors(CancellationToken cancellationToken)
+    {
+        return await ExecuteAsync(() => _topicService.GetLecturersAsync(cancellationToken));
+    }
+
     [HttpGet("my-applications")]
     [Authorize(Roles = "Student")]
     public async Task<IActionResult> GetMyApplications(CancellationToken cancellationToken)

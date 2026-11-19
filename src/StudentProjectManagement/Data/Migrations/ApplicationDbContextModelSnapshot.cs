@@ -504,6 +504,11 @@ namespace StudentProjectManagement.Data.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsStudentProposal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Major")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -511,6 +516,9 @@ namespace StudentProjectManagement.Data.Migrations
 
                     b.Property<int>("MaxSlots")
                         .HasColumnType("int");
+
+                    b.Property<Guid?>("ProposedByStudentId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<int>("Status")
                         .HasColumnType("int");
@@ -530,6 +538,8 @@ namespace StudentProjectManagement.Data.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ProposedByStudentId");
 
                     b.HasIndex("SupervisorId");
 
@@ -772,11 +782,18 @@ namespace StudentProjectManagement.Data.Migrations
 
             modelBuilder.Entity("StudentProjectManagement.Models.Topic", b =>
                 {
+                    b.HasOne("StudentProjectManagement.Models.User", "ProposedByStudent")
+                        .WithMany()
+                        .HasForeignKey("ProposedByStudentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("StudentProjectManagement.Models.User", "Supervisor")
                         .WithMany()
                         .HasForeignKey("SupervisorId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("ProposedByStudent");
 
                     b.Navigation("Supervisor");
                 });

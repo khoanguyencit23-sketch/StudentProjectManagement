@@ -37,9 +37,21 @@ public sealed class TopicConfiguration : IEntityTypeConfiguration<Topic>
         builder.Property(x => x.Status)
             .IsRequired();
 
+        builder.Property(x => x.IsStudentProposal)
+            .HasDefaultValue(false)
+            .IsRequired();
+
+        builder.Property(x => x.ProposedByStudentId)
+            .IsRequired(false);
+
         builder.HasOne(x => x.Supervisor)
             .WithMany()
             .HasForeignKey(x => x.SupervisorId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(x => x.ProposedByStudent)
+            .WithMany()
+            .HasForeignKey(x => x.ProposedByStudentId)
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasMany(x => x.Registrations)
