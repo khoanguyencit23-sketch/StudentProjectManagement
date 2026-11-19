@@ -131,6 +131,9 @@ public sealed class AuthService : IAuthService
             externalLogin.IsEmailVerified = true;
         }
 
+        if (user is null)
+            throw new UnauthorizedAccessException("Google identity could not be mapped to a local account.");
+
         if (user.AccountStatus != AccountStatus.Active)
             throw new UnauthorizedAccessException("This account is locked.");
         if (user.EmailVerificationStatus != EmailVerificationStatus.Verified)
