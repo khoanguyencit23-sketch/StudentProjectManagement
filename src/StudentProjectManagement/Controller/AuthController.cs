@@ -65,7 +65,6 @@ public sealed class AuthController : BaseApiController
     }
 
     [AllowAnonymous]
-    [AllowAnonymous]
     [HttpPost("google")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -81,6 +80,7 @@ public sealed class AuthController : BaseApiController
             unauthorizedStatusCode: StatusCodes.Status401Unauthorized);
     }
 
+    [AllowAnonymous]
     [HttpPost("refresh")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
