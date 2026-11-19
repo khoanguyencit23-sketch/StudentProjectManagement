@@ -65,6 +65,22 @@ public sealed class AuthController : BaseApiController
     }
 
     [AllowAnonymous]
+    [AllowAnonymous]
+    [HttpPost("google")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> GoogleLogin(
+        [FromBody] GoogleLoginRequest request,
+        CancellationToken cancellationToken)
+    {
+        return await ExecuteAsync(
+            () => _authService.GoogleLoginAsync(request, cancellationToken),
+            "Google authentication completed successfully.",
+            unauthorizedStatusCode: StatusCodes.Status401Unauthorized);
+    }
+
     [HttpPost("refresh")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
