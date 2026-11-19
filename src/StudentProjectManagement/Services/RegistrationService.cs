@@ -45,12 +45,13 @@ public sealed class RegistrationService : IRegistrationService
             throw new InvalidOperationException("OTP configuration contains invalid values.");
         }
 
-        if (Encoding.UTF8.GetByteCount(_options.HashKey ?? string.Empty) < 32)
+        var hashKey = _options.HashKey;
+        if (string.IsNullOrWhiteSpace(hashKey) || Encoding.UTF8.GetByteCount(hashKey) < 32)
         {
             throw new InvalidOperationException("Otp:HashKey must contain at least 32 UTF-8 bytes.");
         }
 
-        _hashKey = Encoding.UTF8.GetBytes(_options.HashKey);
+        _hashKey = Encoding.UTF8.GetBytes(hashKey);
     }
 
     public async Task<RegistrationOtpSentResponse> SendRegistrationOtpAsync(
