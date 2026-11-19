@@ -206,19 +206,7 @@ function AdminUsers() {
                 )
             );
         } catch (error) {
-            console.error("Could not update account status:", error);
-            // Local fallback toggle
-            setUsers((previous) =>
-                previous.map((user) =>
-                    user.id === userId
-                        ? {
-                              ...user,
-                              status:
-                                  user.status === "Active" ? "Inactive" : "Active",
-                          }
-                        : user
-                )
-            );
+            window.alert(error.response?.data?.message || "Could not update account status. Please try again.");
         }
     };
 
