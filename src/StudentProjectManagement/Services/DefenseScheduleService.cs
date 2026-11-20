@@ -70,6 +70,8 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
         {
             Name = request.Name.Trim(),
             DefenseDate = request.DefenseDate,
+            AcademicYear = request.AcademicYear?.Trim(),
+            Semester = request.Semester?.Trim(),
             Location = request.Location?.Trim(),
             Note = request.Note?.Trim()
         };
@@ -335,6 +337,8 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
         Id = c.Id,
         Name = c.Name,
         DefenseDate = c.DefenseDate,
+        AcademicYear = c.AcademicYear,
+        Semester = c.Semester,
         Location = c.Location,
         Note = c.Note,
         Members = c.Members.Select(m => new CommitteeMemberDto
