@@ -137,10 +137,15 @@ public sealed class TopicService : ITopicService
         CreateTopicRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (_currentUserService.UserId is not Guid currentUserId)
+        if (_currentUserService.UserId is not Guid currentUserId ||
+            !string.Equals(_currentUserService.Role, "Admin", StringComparison.OrdinalIgnoreCase))
         {
-            throw new UnauthorizedAccessException("User is not authenticated.");
+            throw new UnauthorizedAccessException("Only Admin may create official topics.");
         }
+        if (request.SupervisorId == Guid.Empty)
+            throw new ArgumentException("An approved Lecturer must be selected as the topic Supervisor.");
+
+        await EnsureEligibleSupervisorAsync(request.SupervisorId, cancellationToken);
 
         // Validate category references before creating the Topic so invalid requests
         // cannot leave an orphan Topic row behind.
@@ -155,7 +160,7 @@ public sealed class TopicService : ITopicService
             MaxSlots = request.MaxSlots,
             CurrentSlots = 0,
             Status = TopicStatus.OpenForRegistration,
-            SupervisorId = currentUserId
+            SupervisorId = request.SupervisorId
         };
 
         _context.Topics.Add(topic);
@@ -186,13 +191,9 @@ public sealed class TopicService : ITopicService
             throw new KeyNotFoundException($"Topic with ID '{id}' was not found.");
         }
 
-        var currentUserId = _currentUserService.UserId;
         var isAdmin = string.Equals(_currentUserService.Role, "Admin", StringComparison.OrdinalIgnoreCase);
-
-        if (!isAdmin && topic.SupervisorId != currentUserId)
-        {
-            throw new UnauthorizedAccessException("Only the topic supervisor or an administrator can update this topic.");
-        }
+        if (!isAdmin)
+            throw new UnauthorizedAccessException("Only Admin may update official topics.");
 
         if (request.MaxSlots < topic.CurrentSlots)
         {
@@ -210,6 +211,12 @@ public sealed class TopicService : ITopicService
         topic.Major = request.Major.Trim();
         topic.Domain = request.Domain.Trim();
         topic.MaxSlots = request.MaxSlots;
+
+        if (request.SupervisorId.HasValue && request.SupervisorId.Value != topic.SupervisorId)
+        {
+            await EnsureEligibleSupervisorAsync(request.SupervisorId.Value, cancellationToken);
+            topic.SupervisorId = request.SupervisorId.Value;
+        }
 
         if (request.Status.HasValue)
         {
@@ -259,18 +266,17 @@ public sealed class TopicService : ITopicService
             throw new KeyNotFoundException($"Topic with ID '{id}' was not found.");
         }
 
-        var currentUserId = _currentUserService.UserId;
         var isAdmin = string.Equals(_currentUserService.Role, "Admin", StringComparison.OrdinalIgnoreCase);
+        if (!isAdmin)
+            throw new UnauthorizedAccessException("Only Admin may delete official topics.");
 
-        if (!isAdmin && topic.SupervisorId != currentUserId)
-        {
-            throw new UnauthorizedAccessException("Only the topic supervisor or an administrator can delete this topic.");
-        }
+        var hasRegistrations = await _context.TopicRegistrations
+            .AnyAsync(r => r.TopicId == id, cancellationToken);
+        var hasDefenseSlots = await _context.DefenseSlots
+            .AnyAsync(s => s.TopicRegistration != null && s.TopicRegistration.TopicId == id, cancellationToken);
 
-        if (topic.CurrentSlots > 0)
-        {
-            throw new InvalidOperationException("Cannot delete topic because students are already assigned or registered.");
-        }
+        if (topic.CurrentSlots > 0 || hasRegistrations || hasDefenseSlots)
+            throw new InvalidOperationException("A topic with registrations or defense history cannot be physically deleted. Close or archive it instead.");
 
         _context.Topics.Remove(topic);
         await _context.SaveChangesAsync(cancellationToken);
@@ -421,7 +427,11 @@ public sealed class TopicService : ITopicService
         var lecturers = await _context.Users
             .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
             .AsNoTracking()
-            .Where(u => u.UserRoles.Any(ur => ur.Role.Name == lecturerRoleName) && u.AccountStatus == AccountStatus.Active && !u.IsDeleted)
+            .Where(u => u.UserRoles.Any(ur => ur.Role.Name == lecturerRoleName) &&
+                        u.AccountStatus == AccountStatus.Active &&
+                        u.ApprovalStatus == ApprovalStatus.Approved &&
+                        u.EmailVerificationStatus == EmailVerificationStatus.Verified &&
+                        !u.IsDeleted)
             .OrderBy(u => u.FullName)
             .ToListAsync(cancellationToken);
 
@@ -659,6 +669,22 @@ public sealed class TopicService : ITopicService
         return await _context.Categories.AsNoTracking().OrderBy(c => c.Name)
             .Select(c => new CategoryDto { Id = c.Id, Name = c.Name })
             .ToListAsync(cancellationToken);
+    }
+
+    private async Task EnsureEligibleSupervisorAsync(Guid supervisorId, CancellationToken cancellationToken)
+    {
+        var lecturerRole = nameof(UserRole.Lecturer);
+        var eligible = await _context.Users
+            .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
+            .AnyAsync(u => u.Id == supervisorId &&
+                           u.AccountStatus == AccountStatus.Active &&
+                           u.ApprovalStatus == ApprovalStatus.Approved &&
+                           u.EmailVerificationStatus == EmailVerificationStatus.Verified &&
+                           u.UserRoles.Any(ur => ur.Role.Name == lecturerRole),
+                      cancellationToken);
+
+        if (!eligible)
+            throw new ArgumentException("The selected Supervisor must be an active, approved and email-verified Lecturer.");
     }
 
     private async Task ValidateCategoryIdsAsync(
