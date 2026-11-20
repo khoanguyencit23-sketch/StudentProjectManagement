@@ -41,7 +41,8 @@ import LecturerStudents from "./pages/lecturer/students/students";
 import LecturerSubmissions from "./pages/lecturer/submissions/submissions";
 import LecturerTopics from "./pages/lecturer/topics/topics";
 import LecturerGrading from "./pages/lecturer/grading/grading";
-import LecturerDefense from "./pages/lecturer/defense/defense";
+import LecturerDefense from "./pages/lecturer/defense/defense-readonly";
+import AdminDefense from "./pages/lecturer/defense/defense";
 
 // Admin pages
 import AdminDashboard from "./pages/admin/dashboard/dashboard";
@@ -130,6 +131,7 @@ function App() {
                 <Route path="accounts/pending" element={<AdminPendingAccounts />} />
                 <Route path="universities" element={<AdminUniversities />} />
                 <Route path="topics" element={<AdminTopics />} />
+                <Route path="defense" element={<AdminDefense />} />
                 <Route path="projects" element={<AdminProjects />} />
                 <Route path="departments" element={<AdminDepartments />} />
                 <Route path="settings" element={<AdminSettings />} />
