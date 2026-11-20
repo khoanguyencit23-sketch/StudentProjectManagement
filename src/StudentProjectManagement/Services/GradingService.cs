@@ -106,9 +106,6 @@ public sealed class GradingService : IGradingService
             .AsNoTracking()
             .Where(g => g.TopicRegistrationId == topicRegistrationId);
 
-        if (!IsAdmin && currentUserId is Guid graderId)
-            gradeQuery = gradeQuery.Where(g => g.GradedBy == graderId);
-
         var grade = await gradeQuery
             .OrderByDescending(g => g.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken)
@@ -154,7 +151,7 @@ public sealed class GradingService : IGradingService
         if (!IsAdmin && !isSupervisor && !isCouncilMember)
             throw new UnauthorizedAccessException("Only the topic supervisor, assigned council members, or an administrator can view grades.");
 
-        return await _context.Grades
+        var grades = await _context.Grades
             .Include(g => g.Student)
             .Include(g => g.Details).ThenInclude(d => d.Criteria)
             .Include(g => g.TopicRegistration).ThenInclude(r => r!.Student)
@@ -163,8 +160,9 @@ public sealed class GradingService : IGradingService
             .AsNoTracking()
             .Where(g => registrationIds.Contains(g.TopicRegistrationId))
             .OrderBy(g => g.StudentId).ThenBy(g => g.EvaluationType)
-            .ToListAsync(cancellationToken)
-            .ContinueWith(task => (IReadOnlyCollection<GradeDto>)task.Result.Select(MapGradeToDto).ToList(), cancellationToken);
+            .ToListAsync(cancellationToken);
+
+        return grades.Select(MapGradeToDto).ToList();
     }
 
     public async Task<IReadOnlyCollection<GradeDto>> GetMyGradesByTopicAsync(
