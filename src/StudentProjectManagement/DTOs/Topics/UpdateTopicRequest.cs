@@ -24,4 +24,7 @@ public sealed class UpdateTopicRequest
     public int MaxSlots { get; set; }
 
     public TopicStatus? Status { get; set; }
+
+    /// <summary>Null keeps the current categories; an empty list removes all links.</summary>
+    public List<Guid>? CategoryIds { get; set; }
 }
