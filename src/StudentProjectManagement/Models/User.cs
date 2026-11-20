@@ -17,6 +17,12 @@ public sealed class User : BaseEntity
     /// </summary>
     public string? PasswordHash { get; set; }
 
+    /// <summary>Consecutive incorrect Email/Password attempts. Google sign-in never changes this counter.</summary>
+    public int PasswordLoginFailedAttempts { get; set; }
+
+    /// <summary>Temporary lockout for Email/Password sign-in only.</summary>
+    public DateTimeOffset? PasswordLoginLockedUntil { get; set; }
+
     public EmailVerificationStatus EmailVerificationStatus { get; set; } =
         global::StudentProjectManagement.Models.EmailVerificationStatus.Verified;
 
