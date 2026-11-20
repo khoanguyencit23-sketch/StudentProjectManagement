@@ -124,6 +124,10 @@ public sealed class TopicService : ITopicService
             throw new UnauthorizedAccessException("User is not authenticated.");
         }
 
+        // Validate category references before creating the Topic so invalid requests
+        // cannot leave an orphan Topic row behind.
+        await ValidateCategoryIdsAsync(request.CategoryIds, cancellationToken);
+
         var topic = new Topic
         {
             Title = request.Title.Trim(),
@@ -175,6 +179,12 @@ public sealed class TopicService : ITopicService
         if (request.MaxSlots < topic.CurrentSlots)
         {
             throw new ArgumentException($"MaxSlots ({request.MaxSlots}) cannot be less than CurrentSlots ({topic.CurrentSlots}).");
+        }
+
+        // Validate before changing Topic fields or removing existing links.
+        if (request.CategoryIds is not null)
+        {
+            await ValidateCategoryIdsAsync(request.CategoryIds, cancellationToken);
         }
 
         topic.Title = request.Title.Trim();
@@ -317,6 +327,9 @@ public sealed class TopicService : ITopicService
         {
             throw new UnauthorizedAccessException("User is not authenticated.");
         }
+
+        // Validate before creating either the proposed Topic or its registration.
+        await ValidateCategoryIdsAsync(request.CategoryIds, cancellationToken);
 
         var hasApproved = await _context.TopicRegistrations
             .AnyAsync(r => r.StudentId == studentId && r.Status == RegistrationStatus.Approved, cancellationToken);
@@ -583,16 +596,44 @@ public sealed class TopicService : ITopicService
             .ToListAsync(cancellationToken);
     }
 
-    private async Task AttachCategoriesAsync(Guid topicId, List<Guid> categoryIds, CancellationToken cancellationToken)
+    private async Task ValidateCategoryIdsAsync(
+        IReadOnlyCollection<Guid>? categoryIds,
+        CancellationToken cancellationToken)
     {
-        var ids = categoryIds.Distinct().ToList();
-        if (ids.Count != categoryIds.Count)
+        if (categoryIds is null || categoryIds.Count == 0)
+        {
+            return;
+        }
+
+        var distinctIds = categoryIds.Distinct().ToList();
+        if (distinctIds.Count != categoryIds.Count)
+        {
             throw new ArgumentException("CategoryIds must not contain duplicates.");
-        if (ids.Count == 0) return;
-        var validCount = await _context.Categories.CountAsync(c => ids.Contains(c.Id), cancellationToken);
-        if (validCount != ids.Count)
+        }
+
+        var validCount = await _context.Categories.CountAsync(
+            category => distinctIds.Contains(category.Id),
+            cancellationToken);
+
+        if (validCount != distinctIds.Count)
+        {
             throw new ArgumentException("One or more selected categories do not exist.");
-        _context.TopicCategories.AddRange(ids.Select(categoryId => new TopicCategory
+        }
+    }
+
+    private async Task AttachCategoriesAsync(
+        Guid topicId,
+        IReadOnlyCollection<Guid>? categoryIds,
+        CancellationToken cancellationToken)
+    {
+        await ValidateCategoryIdsAsync(categoryIds, cancellationToken);
+
+        if (categoryIds is null || categoryIds.Count == 0)
+        {
+            return;
+        }
+
+        _context.TopicCategories.AddRange(categoryIds.Select(categoryId => new TopicCategory
         {
             TopicId = topicId,
             CategoryId = categoryId
