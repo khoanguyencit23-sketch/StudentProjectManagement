@@ -12,9 +12,15 @@ export default function LecturerDefense() {
     const [isCreateCommModalOpen, setIsCreateCommModalOpen] = useState(false);
     const [newCommName, setNewCommName] = useState("");
     const [newCommDate, setNewCommDate] = useState("");
+    const [newAcademicYear, setNewAcademicYear] = useState("");
+    const [newSemester, setNewSemester] = useState("Semester 1");
     const [newCommLocation, setNewCommLocation] = useState("");
     const [newCommNote, setNewCommNote] = useState("");
     const [submittingComm, setSubmittingComm] = useState(false);
+    const [isAddMemberModalOpen, setIsAddMemberModalOpen] = useState(false);
+    const [lecturers, setLecturers] = useState([]);
+    const [selectedLecturerId, setSelectedLecturerId] = useState("");
+    const [selectedMemberRole, setSelectedMemberRole] = useState("Chairman");
 
     // Assign Slot Modal
     const [isAssignSlotModalOpen, setIsAssignSlotModalOpen] = useState(false);
@@ -41,6 +47,15 @@ export default function LecturerDefense() {
         }
     };
 
+    const loadLecturers = async () => {
+        try {
+            const res = await topicApi.getSupervisors();
+            const items = res.data?.data || res.data || [];
+            setLecturers(Array.isArray(items) ? items : []);
+        } catch {
+            setLecturers([]);
+        }
+    };
     const loadTopics = async () => {
         try {
             const res = await topicApi.getTopics();
@@ -73,6 +88,7 @@ export default function LecturerDefense() {
     useEffect(() => {
         loadCommittees();
         loadTopics();
+        loadLecturers();
     }, []);
 
     useEffect(() => {
@@ -93,6 +109,8 @@ export default function LecturerDefense() {
             await defenseApi.createCommittee({
                 name: newCommName.trim(),
                 defenseDate: newCommDate,
+                academicYear: newAcademicYear.trim(),
+                semester: newSemester,
                 location: newCommLocation.trim(),
                 note: newCommNote.trim(),
                 members: []
@@ -101,6 +119,8 @@ export default function LecturerDefense() {
             setIsCreateCommModalOpen(false);
             setNewCommName("");
             setNewCommDate("");
+            setNewAcademicYear("");
+            setNewSemester("Semester 1");
             setNewCommLocation("");
             setNewCommNote("");
             loadCommittees();
@@ -122,6 +142,28 @@ export default function LecturerDefense() {
         }
     };
 
+    const handleOpenAddMember = (committeeId) => {
+        setTargetCommitteeId(committeeId);
+        setSelectedLecturerId("");
+        setSelectedMemberRole("Chairman");
+        setIsAddMemberModalOpen(true);
+    };
+
+    const handleAddMember = async (e) => {
+        e.preventDefault();
+        if (!selectedLecturerId) {
+            setError("Select a Lecturer for this committee role.");
+            return;
+        }
+        try {
+            await defenseApi.addMember(targetCommitteeId, { lecturerId: selectedLecturerId, memberRole: selectedMemberRole });
+            setSuccessMsg("Committee role assigned.");
+            setIsAddMemberModalOpen(false);
+            await loadCommittees();
+        } catch (err) {
+            setError(err.response?.data?.message || "Unable to assign this committee role.");
+        }
+    };
     const handleOpenAssignSlot = (commId) => {
         setTargetCommitteeId(commId);
         setScheduledTime("");
