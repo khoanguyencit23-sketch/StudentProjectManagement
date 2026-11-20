@@ -206,6 +206,7 @@ public sealed class StatisticsService : IStatisticsService
                         {
                             text.Span("Final score (average of Chairman, Reviewer, Supervisor): ").SemiBold();
                             text.Span($"{finalGrade.FinalScore:0.00}/100").Bold();
+                            text.Span(finalGrade.FinalScore > 40 ? " — PASS" : " — FAIL").SemiBold();
                         });
                     }
                     else
