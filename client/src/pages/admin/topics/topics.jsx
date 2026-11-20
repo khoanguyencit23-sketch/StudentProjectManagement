@@ -4,6 +4,7 @@ import "./topics.css";
 
 const emptyForm = {
     title: "",
+    supervisorId: "",
     department: "Computer Science",
     domain: "Web Development",
     categoryIds: [],
@@ -20,6 +21,7 @@ function AdminTopics() {
     const [statusFilter, setStatusFilter] = useState("All");
     const [departmentFilter, setDepartmentFilter] = useState("All");
     const [categories, setCategories] = useState([]);
+    const [supervisors, setSupervisors] = useState([]);
     const [categoryFilter, setCategoryFilter] = useState([]);
 
     const [showModal, setShowModal] = useState(false);
@@ -41,6 +43,7 @@ function AdminTopics() {
                     items.map((t) => ({
                         id: t.id,
                         title: t.title,
+                        supervisorId: t.supervisorId,
                         department: t.major || "Computer Science",
                         domain: t.domain || "Web Development",
                         categories: Array.isArray(t.categories) ? t.categories : [],
