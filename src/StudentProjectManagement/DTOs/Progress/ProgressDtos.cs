@@ -13,6 +13,7 @@ public sealed class TaskDto
     public ProgressTaskStatus Status { get; set; }
     public bool IsOverdue { get; set; }
     public decimal CompletionPercent { get; set; }
+    public decimal Weight { get; set; } = 1m;
     public string? Result { get; set; }
     public string? EvidenceUrl { get; set; }
     public string? BlockedReason { get; set; }
@@ -30,6 +31,7 @@ public sealed class ProjectProgressDto
     public Guid TopicId { get; set; }
     public string TopicTitle { get; set; } = string.Empty;
     public decimal CompletionPercent { get; set; }
+    public decimal GroupCompletionScore { get; set; }
     public int TotalTasks { get; set; }
     public int CompletedTasks { get; set; }
     public int OverdueTasks { get; set; }
