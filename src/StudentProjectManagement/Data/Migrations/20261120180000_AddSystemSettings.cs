@@ -8,7 +8,7 @@ namespace StudentProjectManagement.Data.Migrations;
 
 [DbContext(typeof(ApplicationDbContext))]
 [Migration("20261120180000_AddSystemSettings")]
-public sealed class AddSystemSettings : Migration
+public sealed partial class AddSystemSettings : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {
