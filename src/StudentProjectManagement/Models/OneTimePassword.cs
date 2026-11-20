@@ -22,6 +22,9 @@ public sealed class OneTimePassword : BaseEntity
 
     public int FailedAttempts { get; set; }
 
+    /// <summary>Purpose-specific lockout after the maximum number of incorrect OTP attempts.</summary>
+    public DateTimeOffset? LockedUntil { get; set; }
+
     public int MaxAttempts { get; set; } = 5;
 
     public DateTimeOffset ResendAvailableAt { get; set; }
