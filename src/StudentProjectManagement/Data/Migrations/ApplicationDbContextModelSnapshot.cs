@@ -1228,6 +1228,7 @@ namespace StudentProjectManagement.Data.Migrations
                     b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
                     b.Property<Guid?>("CreatedBy").HasColumnType("uniqueidentifier");
                     b.Property<string>("BlockedReason").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
+                    b.Property<string>("UncompleteReason").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
                     b.Property<DateTimeOffset>("Deadline").HasColumnType("datetimeoffset");
                     b.Property<string>("Description").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
                     b.Property<bool>("IsDeleted").HasColumnType("bit");
