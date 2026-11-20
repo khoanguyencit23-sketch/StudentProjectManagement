@@ -221,8 +221,8 @@ public sealed class GradingService : IGradingService
         CreateGradeRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (!IsAdmin && !IsLecturer)
-            throw new UnauthorizedAccessException("Only lecturers or administrators can grade.");
+        if (!IsLecturer)
+            throw new UnauthorizedAccessException("Only an assigned Lecturer may submit an evaluation.");
 
         if (request.TopicRegistrationId == Guid.Empty && request.TopicId.HasValue && request.StudentId.HasValue)
         {
@@ -255,8 +255,8 @@ public sealed class GradingService : IGradingService
                            s.Committee.Members.Any(m => m.LecturerId == currentUserId),
                       cancellationToken);
 
-        if (!IsAdmin && !isSupervisor && !isCouncilMember)
-            throw new UnauthorizedAccessException("Only the topic supervisor or council members can grade this registration.");
+        if (!isSupervisor && !isCouncilMember)
+            throw new UnauthorizedAccessException("Only the topic supervisor, Chairman or Reviewer may grade this registration.");
 
         // Check trùng theo (StudentId, TopicId, EvaluatorId) tức (TopicRegistrationId, GradedBy)
         var existingGrade = await _context.Grades
@@ -283,7 +283,7 @@ public sealed class GradingService : IGradingService
             {
                 var role when string.Equals(role, "Chairman", StringComparison.OrdinalIgnoreCase) => "Chairman",
                 var role when string.Equals(role, "Reviewer", StringComparison.OrdinalIgnoreCase) => "Reviewer",
-                _ => "CouncilMember" // Backward compatibility with existing committees.
+                _ => throw new UnauthorizedAccessException("Only Chairman and Reviewer committee roles may submit an evaluation.")
             };
         }
         else
@@ -386,12 +386,11 @@ public sealed class GradingService : IGradingService
         if (grade.IsLocked)
             throw new InvalidOperationException("Grade is locked and cannot be modified.");
 
-        var currentUserId = _currentUserService.UserId;
-        var isSupervisor = grade.TopicRegistration?.Topic?.SupervisorId == currentUserId;
-        var isGrader = grade.GradedBy == currentUserId;
+        var currentUserId = _currentUserService.UserId
+            ?? throw new UnauthorizedAccessException("Authenticated evaluator is required.");
 
-        if (!IsAdmin && !isSupervisor && !isGrader)
-            throw new UnauthorizedAccessException("Only the grader, topic supervisor, or an administrator can update this grade.");
+        if (grade.GradedBy != currentUserId)
+            throw new UnauthorizedAccessException("Only the lecturer who submitted this grade may update it before it is locked.");
 
         double totalScore;
         List<GradeDetail> newDetails = new();
@@ -475,14 +474,11 @@ public sealed class GradingService : IGradingService
         if (grade.IsLocked)
             throw new InvalidOperationException("Grade is locked and cannot be deleted.");
 
-        var currentUserId = _currentUserService.UserId;
-        var isSupervisor = grade.TopicRegistration?.Topic?.SupervisorId == currentUserId;
-        var isGrader = grade.GradedBy == currentUserId;
+        var currentUserId = _currentUserService.UserId
+            ?? throw new UnauthorizedAccessException("Authenticated evaluator is required.");
 
-        if (!IsAdmin && !isSupervisor && !isGrader)
-        {
-            throw new UnauthorizedAccessException("Only the grader, topic supervisor, or an administrator can delete this grade.");
-        }
+        if (grade.GradedBy != currentUserId)
+            throw new UnauthorizedAccessException("Only the lecturer who submitted this grade may delete it before it is locked.");
 
         _context.GradeDetails.RemoveRange(grade.Details);
         _context.Grades.Remove(grade);
