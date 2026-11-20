@@ -44,26 +44,17 @@ public sealed class Grade : BaseEntity
     }
 
     [NotMapped]
-    public string LetterGrade => TotalScore > 10
-        ? TotalScore switch
-        {
-            >= 85 => "A",
-            >= 70 => "B",
-            >= 55 => "C",
-            >= 50 => "D",
-            _ => "F"
-        }
-        : TotalScore switch
-        {
-            >= 8.5 => "A",
-            >= 7.0 => "B",
-            >= 5.5 => "C",
-            >= 5.0 => "D",
-            _ => "F"
-        };
+    public string LetterGrade => TotalScore switch
+    {
+        >= 85 => "A",
+        >= 70 => "B",
+        >= 55 => "C",
+        >= 50 => "D",
+        _ => "F"
+    };
 
     [NotMapped]
-    public bool IsPassed => TotalScore > 10 ? TotalScore >= 50 : TotalScore >= 5.0;
+    public bool IsPassed => TotalScore > 40;
 
     [NotMapped]
     public User? Student => TopicRegistration?.Student;
