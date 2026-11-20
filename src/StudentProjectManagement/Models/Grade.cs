@@ -11,6 +11,9 @@ public sealed class Grade : BaseEntity
     /// <summary>Liên kết đến bản đăng ký đã được xét duyệt (Approved).</summary>
     public Guid TopicRegistrationId { get; set; }
 
+    /// <summary>Student whose result is being graded; independent from the group/topic registration.</summary>
+    public Guid StudentId { get; set; }
+
     /// <summary>ID giảng viên thực hiện chấm điểm (supervisor hoặc hội đồng).</summary>
     public Guid GradedBy { get; set; }
 
@@ -30,6 +33,8 @@ public sealed class Grade : BaseEntity
     public string? Comment { get; set; }
 
     public TopicRegistration? TopicRegistration { get; set; }
+
+    public User? Student { get; set; }
 
     public User? Grader { get; set; }
 
@@ -63,10 +68,7 @@ public sealed class Grade : BaseEntity
         };
 
     [NotMapped]
-    public bool IsPassed => TotalScore > 10 ? TotalScore >= 50 : TotalScore >= 5.0;
-
-    [NotMapped]
-    public User? Student => TopicRegistration?.Student;
+    public bool IsPassed => TotalScore > 40;
 
     [NotMapped]
     public Topic? Topic => TopicRegistration?.Topic;
@@ -82,9 +84,6 @@ public sealed class Grade : BaseEntity
 
     [NotMapped]
     public Guid TopicId => TopicRegistration?.TopicId ?? Guid.Empty;
-
-    [NotMapped]
-    public Guid StudentId => TopicRegistration?.StudentId ?? Guid.Empty;
 
     [NotMapped]
     public Guid EvaluatorId => GradedBy;
