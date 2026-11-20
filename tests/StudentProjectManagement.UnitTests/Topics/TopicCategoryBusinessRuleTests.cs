@@ -154,6 +154,12 @@ public sealed class TopicCategoryBusinessRuleTests
         user.Setup(x => x.Role).Returns("Lecturer");
 
         await using var db = CreateDbContext(user.Object);
+        db.Users.Add(new User
+        {
+            Id = lecturerId,
+            FullName = "Lecturer One",
+            Email = "lecturer@example.test"
+        });
         var category = new Category { Name = "Web Development" };
         var topic = CreateTopic(lecturerId, "Original title");
         db.Categories.Add(category);
@@ -197,6 +203,12 @@ public sealed class TopicCategoryBusinessRuleTests
         user.Setup(x => x.Role).Returns("Lecturer");
 
         await using var db = CreateDbContext(user.Object);
+        db.Users.Add(new User
+        {
+            Id = lecturerId,
+            FullName = "Lecturer One",
+            Email = "lecturer@example.test"
+        });
         var category = new Category { Name = "Web Development" };
         var topic = CreateTopic(lecturerId);
         db.Categories.Add(category);
@@ -234,6 +246,12 @@ public sealed class TopicCategoryBusinessRuleTests
         db.Categories.AddRange(web, ai, unused);
 
         var supervisorId = Guid.NewGuid();
+        db.Users.Add(new User
+        {
+            Id = supervisorId,
+            FullName = "Supervisor One",
+            Email = "supervisor@example.test"
+        });
         var webTopic = CreateTopic(supervisorId, "Web topic");
         var aiTopic = CreateTopic(supervisorId, "AI topic");
         var unrelatedTopic = CreateTopic(supervisorId, "Unrelated topic");
