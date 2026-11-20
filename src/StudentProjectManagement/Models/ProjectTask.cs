@@ -9,6 +9,7 @@ public sealed class ProjectTask : BaseEntity
     public DateTimeOffset Deadline { get; set; }
     public TaskStatus Status { get; set; } = TaskStatus.ToDo;
     public decimal CompletionPercent { get; set; }
+    public decimal Weight { get; set; } = 1m;
     public string? Result { get; set; }
     public string? EvidenceUrl { get; set; }
     public string? BlockedReason { get; set; }
