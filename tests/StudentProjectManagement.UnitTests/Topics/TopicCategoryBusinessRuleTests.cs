@@ -82,6 +82,7 @@ public sealed class TopicCategoryBusinessRuleTests
             Major = "Computer Science",
             Domain = "Software Engineering",
             MaxSlots = 3,
+            SupervisorId = lecturerId,
             CategoryIds = new List<Guid> { web.Id, ai.Id }
         });
 
