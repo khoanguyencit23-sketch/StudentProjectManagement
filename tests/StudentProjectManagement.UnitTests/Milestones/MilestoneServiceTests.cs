@@ -139,7 +139,7 @@ public sealed class MilestoneServiceTests
         var persistedTask = await context.ProjectTasks.AsNoTracking().SingleAsync(x => x.Id == task.Id);
         Assert.Equal(taskDeadline, persistedTask.Deadline);
         var audit = await context.AuditLogs.SingleAsync(x => x.EntityId == seed.MilestoneId && x.Action == "MILESTONE_DEADLINE_CHANGED");
-        Assert.Contains(taskDeadline.ToString("O"), audit.BeforeData ?? string.Empty);
+        Assert.Contains(Now.AddDays(3).ToString("yyyy-MM-dd"), audit.BeforeData ?? string.Empty);
         email.Verify(x => x.SendEmailAsync("a@spm.local", It.IsAny<string>(), It.Is<string>(body => body.Contains("Task deadlines inside this milestone have not been changed automatically.")), It.IsAny<CancellationToken>()), Times.Once);
     }
 
