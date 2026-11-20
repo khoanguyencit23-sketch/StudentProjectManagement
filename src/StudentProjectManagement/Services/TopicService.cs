@@ -27,6 +27,7 @@ public sealed class TopicService : ITopicService
         var query = _context.Topics
             .Include(t => t.Supervisor)
             .Include(t => t.ProposedByStudent)
+            .Include(t => t.TopicCategories).ThenInclude(tc => tc.Category)
             .AsNoTracking()
             .AsQueryable();
 
@@ -54,6 +55,13 @@ public sealed class TopicService : ITopicService
         if (request.SupervisorId.HasValue)
         {
             query = query.Where(t => t.SupervisorId == request.SupervisorId.Value);
+        }
+
+        // BR-TOP-09: OR filter; a topic matches when it has at least one selected category.
+        if (request.CategoryIds is { Count: > 0 })
+        {
+            var categoryIds = request.CategoryIds.Distinct().ToList();
+            query = query.Where(t => t.TopicCategories.Any(tc => categoryIds.Contains(tc.CategoryId)));
         }
 
         if (request.OnlyAvailable == true)
@@ -95,6 +103,7 @@ public sealed class TopicService : ITopicService
         var topic = await _context.Topics
             .Include(t => t.Supervisor)
             .Include(t => t.ProposedByStudent)
+            .Include(t => t.TopicCategories).ThenInclude(tc => tc.Category)
             .AsNoTracking()
             .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
 
@@ -129,10 +138,13 @@ public sealed class TopicService : ITopicService
 
         _context.Topics.Add(topic);
         await _context.SaveChangesAsync(cancellationToken);
+        await AttachCategoriesAsync(topic.Id, request.CategoryIds, cancellationToken);
 
         await _context.Entry(topic)
             .Reference(t => t.Supervisor)
             .LoadAsync(cancellationToken);
+        await _context.Entry(topic).Collection(t => t.TopicCategories).Query()
+            .Include(tc => tc.Category).LoadAsync(cancellationToken);
 
         return MapToDto(topic);
     }
@@ -144,6 +156,7 @@ public sealed class TopicService : ITopicService
     {
         var topic = await _context.Topics
             .Include(t => t.Supervisor)
+            .Include(t => t.TopicCategories).ThenInclude(tc => tc.Category)
             .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
 
         if (topic is null)
@@ -190,8 +203,19 @@ public sealed class TopicService : ITopicService
             }
         }
 
-        await _context.SaveChangesAsync(cancellationToken);
+        if (request.CategoryIds is not null)
+        {
+            _context.TopicCategories.RemoveRange(topic.TopicCategories);
+            await _context.SaveChangesAsync(cancellationToken);
+            await AttachCategoriesAsync(topic.Id, request.CategoryIds, cancellationToken);
+        }
+        else
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
 
+        await _context.Entry(topic).Collection(t => t.TopicCategories).Query()
+            .Include(tc => tc.Category).LoadAsync(cancellationToken);
         return MapToDto(topic);
     }
 
@@ -332,6 +356,7 @@ public sealed class TopicService : ITopicService
 
             _context.Topics.Add(topic);
             await _context.SaveChangesAsync(cancellationToken);
+            await AttachCategoriesAsync(topic.Id, request.CategoryIds, cancellationToken);
 
             var registration = new TopicRegistration
             {
@@ -550,6 +575,31 @@ public sealed class TopicService : ITopicService
         });
     }
 
+    public async Task<IReadOnlyCollection<CategoryDto>> GetCategoriesAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return await _context.Categories.AsNoTracking().OrderBy(c => c.Name)
+            .Select(c => new CategoryDto { Id = c.Id, Name = c.Name })
+            .ToListAsync(cancellationToken);
+    }
+
+    private async Task AttachCategoriesAsync(Guid topicId, List<Guid> categoryIds, CancellationToken cancellationToken)
+    {
+        var ids = categoryIds.Distinct().ToList();
+        if (ids.Count != categoryIds.Count)
+            throw new ArgumentException("CategoryIds must not contain duplicates.");
+        if (ids.Count == 0) return;
+        var validCount = await _context.Categories.CountAsync(c => ids.Contains(c.Id), cancellationToken);
+        if (validCount != ids.Count)
+            throw new ArgumentException("One or more selected categories do not exist.");
+        _context.TopicCategories.AddRange(ids.Select(categoryId => new TopicCategory
+        {
+            TopicId = topicId,
+            CategoryId = categoryId
+        }));
+        await _context.SaveChangesAsync(cancellationToken);
+    }
+
     private static TopicDto MapToDto(Topic topic)
     {
         return new TopicDto
@@ -567,6 +617,8 @@ public sealed class TopicService : ITopicService
             IsStudentProposal = topic.IsStudentProposal,
             ProposedByStudentId = topic.ProposedByStudentId,
             ProposedByStudentName = topic.ProposedByStudent?.FullName,
+            Categories = topic.TopicCategories.Select(tc => new CategoryDto { Id = tc.CategoryId, Name = tc.Category?.Name ?? string.Empty })
+                .OrderBy(c => c.Name).ToList(),
             CreatedAt = topic.CreatedAt,
             UpdatedAt = topic.UpdatedAt
         };
