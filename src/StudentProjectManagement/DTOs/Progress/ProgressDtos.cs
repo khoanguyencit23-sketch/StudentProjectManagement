@@ -15,6 +15,7 @@ public sealed class TaskDto
     public decimal CompletionPercent { get; set; }
     public string? Result { get; set; }
     public string? EvidenceUrl { get; set; }
+    public string? BlockedReason { get; set; }
     public string RowVersion { get; set; } = string.Empty;
     public List<TaskAssigneeDto> Assignees { get; set; } = new();
 }
