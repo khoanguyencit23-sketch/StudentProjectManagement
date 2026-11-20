@@ -42,6 +42,8 @@ public sealed class AssignDefenseSlotRequest
     [Required]
     public DateTimeOffset ScheduledTime { get; set; }
 
+    public DateTimeOffset? EndTime { get; set; }
+
     [MaxLength(100)]
     public string? Room { get; set; }
 }
