@@ -45,9 +45,9 @@ This document is the shared business-rule baseline for the six functional module
 | BR-PRO-05 | Only a Student assigned to a task may update its progress. | Enforced |
 | BR-PRO-06 | Student progress updates cannot directly set a task to Completed or SubmittedForReview; completion is a supervisor decision. | Enforced |
 | BR-PRO-07 | A Blocked task must include a reason. Completion percentage must remain between 0 and 100. | Enforced |
-| BR-PRO-08 | A progress update must include the current RowVersion; a concurrent update is rejected and the client must reload before retrying. | Enforced |
-| BR-PRO-09 | A task can be submitted for review only when completion is 100% and the task is not Blocked or Completed. | Enforced |
-| BR-PRO-10 | A supervisor/Admin can approve a submitted task or request revision; a revision request requires a comment. | Enforced |
+| BR-PRO-08 | A progress update must include a non-empty, valid Base64 RowVersion from the last read; stale versions are rejected and the client must reload before retrying. | Enforced |
+| BR-PRO-09 | A task can be submitted only at exactly 100% completion and only from ToDo, InProgress, or RevisionRequired; duplicate submission while awaiting review is rejected. | Enforced |
+| BR-PRO-10 | Only a task in SubmittedForReview may be reviewed by its supervisor/Admin; requesting revision requires a non-empty comment. | Enforced |
 | BR-PRO-11 | A milestone can be completed only when it contains at least one task and every task is Completed. | Enforced |
 | BR-PRO-12 | Task creation, reassignment, progress changes, review, and feedback create progress-history records. | Enforced for implemented service actions |
 | BR-PRO-13 | Progress and task/feedback details are visible only to Admin, the topic supervisor, or an approved member of that topic; task lists are restricted to tasks assigned to the current Student. | Enforced |
