@@ -9,6 +9,10 @@ public sealed class DefenseCommittee : BaseEntity
 
     public DateTimeOffset DefenseDate { get; set; }
 
+    public string? AcademicYear { get; set; }
+
+    public string? Semester { get; set; }
+
     public string? Location { get; set; }
 
     public string? Note { get; set; }
