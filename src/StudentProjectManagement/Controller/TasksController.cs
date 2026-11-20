@@ -48,6 +48,10 @@ public sealed class TasksController : BaseApiController
     [Authorize(Roles = "Student")]
     public Task<IActionResult> ReplyFeedback(Guid id, [FromBody] CreateFeedbackRequest request, CancellationToken ct) => ExecuteAsync(() => service.AddFeedbackReplyAsync(id, request, ct), "Feedback reply added successfully.", true);
 
+    [HttpPatch("tasks/{id:guid}/uncomplete")]
+    [Authorize(Roles = "Lecturer,Admin")]
+    public Task<IActionResult> MarkUncomplete(Guid id, [FromBody] UncompleteTaskRequest request, CancellationToken ct) =>
+        ExecuteAsync(() => service.MarkTaskUncompleteAsync(id, request, ct), "Task marked Uncomplete successfully.");
     [HttpGet("tasks/{id:guid}/feedback")]
     public Task<IActionResult> GetFeedback(Guid id, CancellationToken ct) => ExecuteAsync(() => service.GetFeedbackAsync(id, ct));
 
