@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using StudentProjectManagement.DTOs.Common;
+using StudentProjectManagement.DTOs.Statistics;
 using StudentProjectManagement.Models;
 using StudentProjectManagement.Services.Interfaces;
 
