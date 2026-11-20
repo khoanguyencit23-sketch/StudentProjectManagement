@@ -213,6 +213,12 @@ public sealed class GradingService : IGradingService
             SupervisorScore = supervisorGrade?.TotalScore,
             FinalScore = hasAllGrades
                 ? Math.Round((supervisorGrade!.TotalScore + chairmanGrade!.TotalScore + reviewerGrade!.TotalScore) / 3d, 2)
+                : null,
+            IsPassed = hasAllGrades
+                ? Math.Round((supervisorGrade!.TotalScore + chairmanGrade!.TotalScore + reviewerGrade!.TotalScore) / 3d, 2) > 40
+                : null,
+            ResultStatus = hasAllGrades
+                ? (Math.Round((supervisorGrade!.TotalScore + chairmanGrade!.TotalScore + reviewerGrade!.TotalScore) / 3d, 2) > 40 ? "Pass" : "Fail")
                 : null
         };
     }
@@ -353,6 +359,7 @@ public sealed class GradingService : IGradingService
         if (!request.ManualTotalScore.HasValue)
             throw new ArgumentException("A total score from 0 to 100 is required.");
         ValidateManualTotalScore(request.ManualTotalScore.Value);
+        _context.GradeDetails.RemoveRange(grade.Details);
         grade.TotalScore = Math.Round(request.ManualTotalScore.Value, 2);
         grade.Comment = request.Comment?.Trim();
         await _context.SaveChangesAsync(cancellationToken);
