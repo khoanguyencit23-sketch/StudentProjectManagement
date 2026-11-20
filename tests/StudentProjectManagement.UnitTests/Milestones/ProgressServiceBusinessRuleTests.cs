@@ -397,4 +397,47 @@ public sealed class ProgressServiceBusinessRuleTests
 
         Assert.Empty(await db.TaskFeedbacks.ToListAsync());
     }
+    [Fact]
+    public async Task UpdateProgressAsync_ShouldNotAllowAssigneeToReopenBlockedTask_ButSupervisorCanUnblock()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db, Now.AddDays(3));
+        var task = await AddTaskAsync(db, seed, ProgressTaskStatus.Blocked, 20);
+        var studentService = new ProgressService(db, MockUser(seed.StudentId, "Student"), new FixedTimeProvider(Now));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            studentService.UpdateProgressAsync(task.Id, ProgressRequest(task, ProgressTaskStatus.InProgress, 30), CancellationToken.None));
+
+        var supervisorService = new ProgressService(db, MockUser(seed.SupervisorId, "Lecturer"), new FixedTimeProvider(Now));
+        var reopened = await supervisorService.UnblockTaskAsync(task.Id, CancellationToken.None);
+        Assert.Equal(ProgressTaskStatus.InProgress, reopened.Status);
+        Assert.Null(reopened.BlockedReason);
+        Assert.Equal("TaskUnblocked", await db.ProgressHistories.Where(x => x.TaskId == task.Id).OrderByDescending(x => x.CreatedAt).Select(x => x.Action).FirstAsync());
+    }
+
+    [Fact]
+    public async Task GetProgressAsync_ShouldCalculateWeightedProgressAndSeparateGroupCompletionScore()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db, Now.AddDays(3));
+        var first = await AddTaskAsync(db, seed, ProgressTaskStatus.InProgress, 50);
+        first.Weight = 1;
+        var second = await AddTaskAsync(db, seed, ProgressTaskStatus.InProgress, 100);
+        second.Weight = 3;
+        await db.SaveChangesAsync();
+
+        var supervisor = new ProgressService(db, MockUser(seed.SupervisorId, "Lecturer"), new FixedTimeProvider(Now));
+        var progress = await supervisor.GetProgressAsync(seed.TopicId, CancellationToken.None);
+        Assert.Equal(87.5m, progress.CompletionPercent);
+        Assert.Equal(87.5m, Assert.Single(progress.Milestones).CompletionPercent);
+        Assert.Equal(100m, progress.GroupCompletionScore);
+
+        await supervisor.MarkTaskUncompleteAsync(first.Id, new UncompleteTaskRequest { Reason = "Work needs to be redone." }, CancellationToken.None);
+        var afterUncomplete = await supervisor.GetProgressAsync(seed.TopicId, CancellationToken.None);
+        Assert.Equal(99m, afterUncomplete.GroupCompletionScore);
+        Assert.Equal(87.5m, afterUncomplete.CompletionPercent);
+        Assert.Contains("Work needs to be redone", await db.ProgressHistories.Where(x => x.TaskId == first.Id).Select(x => x.NewValue).FirstAsync());
+    }
+
+
 }
