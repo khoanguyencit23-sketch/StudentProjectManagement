@@ -40,6 +40,28 @@ public sealed class MilestoneService : IMilestoneService
             query = query.Where(m => m.TopicId == topicId.Value);
         }
 
+        if (IsAdmin)
+        {
+            // Admin may inspect all project milestones.
+        }
+        else if (IsStudent)
+        {
+            var userId = _currentUserService.UserId;
+            var approvedTopicIds = _context.TopicRegistrations
+                .Where(r => r.StudentId == userId && r.Status == RegistrationStatus.Approved)
+                .Select(r => r.TopicId);
+            query = query.Where(m => approvedTopicIds.Contains(m.TopicId));
+        }
+        else if (string.Equals(_currentUserService.Role, "Lecturer", StringComparison.OrdinalIgnoreCase))
+        {
+            var userId = _currentUserService.UserId;
+            query = query.Where(m => m.Topic != null && m.Topic.SupervisorId == userId);
+        }
+        else
+        {
+            throw new UnauthorizedAccessException("You are not allowed to view project milestones.");
+        }
+
         var items = await query
             .OrderBy(m => m.Deadline)
             .ToListAsync(cancellationToken);
@@ -60,6 +82,21 @@ public sealed class MilestoneService : IMilestoneService
         if (milestone is null)
         {
             throw new KeyNotFoundException($"Milestone with ID '{id}' was not found.");
+        }
+
+        if (!IsAdmin && milestone.Topic is not null)
+        {
+            if (IsStudent)
+            {
+                var isApprovedMember = await _context.TopicRegistrations.AnyAsync(r =>
+                    r.TopicId == milestone.TopicId && r.StudentId == _currentUserService.UserId &&
+                    r.Status == RegistrationStatus.Approved, cancellationToken);
+                if (!isApprovedMember) throw new UnauthorizedAccessException("You are not an approved member of this project.");
+            }
+            else
+            {
+                EnsureCanManage(milestone.Topic);
+            }
         }
 
         return MapToDto(milestone, _timeProvider.GetUtcNow());
@@ -287,6 +324,7 @@ public sealed class MilestoneService : IMilestoneService
             Title = milestone.Title,
             Description = milestone.Description,
             Deadline = milestone.Deadline,
+            Status = milestone.Status,
             IsOverdue = now > milestone.Deadline,
             CreatedAt = milestone.CreatedAt,
             UpdatedAt = milestone.UpdatedAt

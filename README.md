@@ -139,3 +139,40 @@ Hệ thống đã tích hợp sẵn Seeder tự động tạo các tài khoản 
 5. **Đăng nhập với vai trò Admin (`admin@spm.local` / `Admin@12345`)**:
    - Xem tổng quan các chỉ số tại **Dashboard Overview**.
    - Quản trị tài khoản tại **User Management**.
+
+## Progress Management backend (FR-03)
+
+The backend now includes task planning, assignees, progress updates, supervisor review, feedback, progress aggregation and immutable-by-API history records.
+
+### API routes
+
+| Method | Route | Purpose |
+|---|---|---|
+| POST | `/api/v1/milestones/{milestoneId}/tasks` | Supervisor creates a task and assigns approved students |
+| PUT | `/api/v1/tasks/{id}` | Supervisor updates task details, deadline and assignees |
+| PATCH | `/api/v1/tasks/{id}/progress` | Assigned student updates status, percentage, result and evidence (requires `RowVersion`) |
+| POST | `/api/v1/tasks/{id}/submit-review` | Assigned student submits a completed task for review |
+| PATCH | `/api/v1/tasks/{id}/review` | Supervisor approves or requests revision with a comment |
+| PATCH | `/api/v1/milestones/{milestoneId}/completion` | Supervisor confirms milestone completion after all tasks complete |
+| GET | `/api/v1/projects/{topicId}/progress` | Project progress dashboard; in this repository `topicId` is the current project key |
+| GET | `/api/v1/projects/{topicId}/progress-history` | Progress change history |
+| POST | `/api/v1/tasks/{id}/feedback` | Supervisor sends feedback |
+| POST | `/api/v1/tasks/{id}/feedback/replies` | Approved student replies to feedback |
+| GET | `/api/v1/tasks/{id}/feedback` | View task feedback and replies |
+
+### Status and data rules
+
+- Task statuses: `ToDo`, `InProgress`, `SubmittedForReview`, `RevisionRequired`, `Completed`, `Blocked`.
+- `IsOverdue` is calculated from the deadline and is not stored as a manually editable status.
+- A task needs at least one approved student assignee and at least one main assignee.
+- Only its assigned supervisor (or Admin) can plan/reassign/review tasks. A student can update only a task assigned to their own account.
+- Students cannot mark a task `Completed`; the supervisor review action does that. A reason is mandatory for `Blocked`, and a comment is mandatory when requesting revision.
+- Milestone progress and project progress are calculated from task completion percentages using equal task weights. Milestone status becomes `Completed` only when every task is completed.
+- `RowVersion` provides optimistic concurrency detection. A stale update returns HTTP 409 rather than silently overwriting another update.
+- Progress history is append-only through the API; there is no user-facing delete operation.
+
+### Existing repository model limitations
+
+The supplied source currently models an approved topic registration as an individual `StudentId`; it does not contain the `Project`, `Group`, or `GroupLeader` entities described in FR-03. To keep the new backend compatible with the existing schema, `topicId` is used as the project identifier and approved individual registrations are used for task assignment and access checks. Consequently, the current source cannot enforce a distinct Group Leader-only review submission, whole-group visibility, reassignment after a member leaves, supervisor handover, project-cancellation read-only mode, or group dissolution rules. Those require the group/project domain model to be added by the team before those FR-03 cases can be implemented accurately.
+
+The repository also has no notification delivery infrastructure; this module records progress changes and feedback but does not yet send the FR-03 email/in-app notifications. Apply the new EF Core migration `20261120150000_AddProgressManagement` before using the endpoints.
