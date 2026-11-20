@@ -84,8 +84,9 @@ public sealed class ProgressService : IProgressService
     public async Task<TaskDto> SubmitForReviewAsync(Guid taskId, CancellationToken ct)
     {
         var task = await LoadTask(taskId, ct); EnsureAssigned(task);
-        if (task.CompletionPercent < 100) throw new InvalidOperationException("A task must reach 100% before it can be submitted for review.");
-        if (task.Status is ProgressTaskStatus.Completed or ProgressTaskStatus.Blocked) throw new InvalidOperationException("This task cannot be submitted in its current status.");
+        if (task.CompletionPercent != 100) throw new InvalidOperationException("A task must be exactly 100% complete before it can be submitted for review.");
+        if (task.Status is not (ProgressTaskStatus.ToDo or ProgressTaskStatus.InProgress or ProgressTaskStatus.RevisionRequired))
+            throw new InvalidOperationException("Only an open task can be submitted for review.");
         var old = task.Status.ToString(); task.Status = ProgressTaskStatus.SubmittedForReview;
         AddHistory(task.Id, "SubmittedForReview", old, task.Status.ToString()); await SaveWithConcurrency(ct); return Map(task);
     }
