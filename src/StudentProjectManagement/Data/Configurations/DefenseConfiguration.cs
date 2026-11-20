@@ -62,6 +62,7 @@ public sealed class DefenseSlotConfiguration : IEntityTypeConfiguration<DefenseS
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.Room).HasMaxLength(100);
+        builder.Property(x => x.EndTime);
         builder.Property(x => x.Status).HasMaxLength(50).IsRequired();
 
         builder.HasOne(x => x.Committee)
