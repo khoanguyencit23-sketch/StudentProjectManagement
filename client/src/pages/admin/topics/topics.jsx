@@ -9,6 +9,7 @@ const emptyForm = {
     categoryIds: [],
     maxSlots: 3,
     description: "",
+    supervisorId: "",
     status: "Open",
 };
 
@@ -20,6 +21,7 @@ function AdminTopics() {
     const [statusFilter, setStatusFilter] = useState("All");
     const [departmentFilter, setDepartmentFilter] = useState("All");
     const [categories, setCategories] = useState([]);
+    const [supervisors, setSupervisors] = useState([]);
     const [categoryFilter, setCategoryFilter] = useState([]);
 
     const [showModal, setShowModal] = useState(false);
@@ -83,6 +85,20 @@ function AdminTopics() {
         loadCategories();
     }, [loadCategories]);
 
+    const loadSupervisors = useCallback(async () => {
+        try {
+            const res = await topicApi.getSupervisors();
+            const items = res.data?.data || res.data || [];
+            setSupervisors(Array.isArray(items) ? items : []);
+        } catch {
+            setSupervisors([]);
+        }
+    }, []);
+
+    useEffect(() => {
+        loadSupervisors();
+    }, [loadSupervisors]);
+
     const filteredTopics = useMemo(() => {
         const keyword = search.toLowerCase();
 
@@ -129,6 +145,7 @@ function AdminTopics() {
             categoryIds: (topic.categories || []).map((category) => category.id),
             maxSlots: topic.maxSlots,
             description: topic.description,
+            supervisorId: topic.supervisorId || "",
             status: topic.status === "Open" ? "Open" : "Closed",
         });
         setFormError("");
@@ -174,6 +191,10 @@ function AdminTopics() {
             setFormError("Please fill in the topic title.");
             return;
         }
+        if (!editingTopic && !formData.supervisorId) {
+            setFormError("Select an approved Lecturer as the topic Supervisor.");
+            return;
+        }
 
         const maxSlotsNum = parseInt(formData.maxSlots, 10) || 1;
         setSubmitting(true);
@@ -187,6 +208,7 @@ function AdminTopics() {
                 domain: formData.domain.trim() || "Web Development",
                 categoryIds: formData.categoryIds,
                 maxSlots: maxSlotsNum,
+                supervisorId: formData.supervisorId || undefined,
             };
 
             if (editingTopic) {
@@ -541,6 +563,23 @@ function AdminTopics() {
                                         </option>
                                     </select>
                                 </div>
+                            </div>
+
+                            <div className="at-form-group">
+                                <label>Supervisor (approved Lecturer) *</label>
+                                <select
+                                    name="supervisorId"
+                                    value={formData.supervisorId}
+                                    onChange={handleInputChange}
+                                    required={!editingTopic}
+                                >
+                                    <option value="">Select a Lecturer</option>
+                                    {supervisors.map((lecturer) => (
+                                        <option key={lecturer.id} value={lecturer.id}>
+                                            {lecturer.fullName} ({lecturer.email})
+                                        </option>
+                                    ))}
+                                </select>
                             </div>
 
                             <div className="at-form-group">
