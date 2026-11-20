@@ -15,6 +15,7 @@ public sealed class ProjectTaskConfiguration : IEntityTypeConfiguration<ProjectT
         b.Property(x => x.EvidenceUrl).HasMaxLength(1000);
         b.Property(x => x.BlockedReason).HasMaxLength(1000);
         b.Property(x => x.CompletionPercent).HasPrecision(5, 2);
+        b.Property(x => x.Weight).HasPrecision(7, 2).HasDefaultValue(1m);
         b.Property(x => x.RowVersion).IsRowVersion();
         b.HasOne(x => x.Milestone).WithMany(x => x.Tasks).HasForeignKey(x => x.MilestoneId).OnDelete(DeleteBehavior.Restrict);
         b.HasQueryFilter(x => !x.IsDeleted);
