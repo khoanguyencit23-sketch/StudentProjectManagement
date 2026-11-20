@@ -1191,6 +1191,7 @@ namespace StudentProjectManagement.Data.Migrations
             modelBuilder.Entity("StudentProjectManagement.Models.Category", b =>
                 {
                     b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<bool>("IsActive").ValueGeneratedOnAdd().HasColumnType("bit").HasDefaultValue(true);
                     b.Property<string>("Name").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
                     b.HasKey("Id");
                     b.HasIndex("Name").IsUnique();
