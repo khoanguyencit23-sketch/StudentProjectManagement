@@ -24,6 +24,7 @@ import Projects from "./pages/public/projects/projects";
 // Student pages
 import Applications from "./pages/student/applications/applications";
 import StudentDashboard from "./pages/student/dashboard";
+import StudentGroups from "./pages/student/groups/groups";
 import Milestones from "./pages/student/milestones/milestones";
 import MyProject from "./pages/student/my-project/my-project";
 import Notifications from "./pages/student/notifications/notifications";
@@ -89,6 +90,7 @@ function App() {
                 <Route path="dashboard" element={<StudentDashboard />} />
                 <Route path="topics" element={<Topics />} />
                 <Route path="applications" element={<Applications />} />
+                <Route path="groups" element={<StudentGroups />} />
                 <Route path="my-project" element={<MyProject />} />
                 <Route path="milestones" element={<Milestones />} />
                 <Route path="submissions" element={<Submissions />} />

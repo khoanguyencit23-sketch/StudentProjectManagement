@@ -49,6 +49,11 @@ function DashboardLayout() {
                         Applications
                     </NavLink>
 
+                    <NavLink to="/student/groups" className="sidebar-link">
+                        <span>♧</span>
+                        My Group
+                    </NavLink>
+
                     <p className="sidebar-label">MY WORK</p>
 
                     <NavLink to="/student/my-project" className="sidebar-link">

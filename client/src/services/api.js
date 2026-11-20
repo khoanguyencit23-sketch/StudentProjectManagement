@@ -117,6 +117,16 @@ export const topicApi = {
     reviewRegistration: (topicId, regId, data) => api.put(`/api/v1/Topic/${topicId}/registrations/${regId}/status`, data),
 };
 
+// ==================== STUDENT GROUPS API ====================
+export const groupApi = {
+    createGroup: (data) => api.post("/api/v1/Groups", data),
+    getMyGroups: () => api.get("/api/v1/Groups/my"),
+    getMyInvitations: () => api.get("/api/v1/Groups/invitations"),
+    inviteMember: (groupId, data) => api.post(`/api/v1/Groups/${groupId}/invitations`, data),
+    respondToInvitation: (memberId, accept) => api.post(`/api/v1/Groups/invitations/${memberId}/respond`, { accept }),
+    removeMember: (groupId, studentId) => api.delete(`/api/v1/Groups/${groupId}/members/${studentId}`),
+};
+
 // ==================== MILESTONES API ====================
 export const milestoneApi = {
     getMilestones: (params) => api.get("/api/v1/Milestones", { params }),
