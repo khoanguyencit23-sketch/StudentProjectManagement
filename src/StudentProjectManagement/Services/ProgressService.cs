@@ -64,6 +64,10 @@ public sealed class ProgressService : IProgressService
         var task = await LoadTask(taskId, ct); EnsureAssigned(task);
         if (!Enum.IsDefined(request.Status) || request.Status == ProgressTaskStatus.Completed || request.Status == ProgressTaskStatus.SubmittedForReview || request.Status == ProgressTaskStatus.Overdue)
             throw new ArgumentException("Members may update to ToDo, InProgress, RevisionRequired or Blocked; completion requires supervisor review.");
+        if (request.CompletionPercent is < 0 or > 100)
+            throw new ArgumentException("CompletionPercent must be between 0 and 100.");
+        if (string.IsNullOrWhiteSpace(request.RowVersion))
+            throw new ArgumentException("RowVersion is required for progress updates.");
         if (request.Status == ProgressTaskStatus.Blocked && string.IsNullOrWhiteSpace(request.BlockedReason))
             throw new ArgumentException("A reason is required when blocking a task.");
         var old = $"{task.Status}|{task.CompletionPercent}|{task.Result}|{task.EvidenceUrl}";
@@ -89,6 +93,8 @@ public sealed class ProgressService : IProgressService
     public async Task<TaskDto> ReviewTaskAsync(Guid taskId, ReviewTaskRequest request, CancellationToken ct)
     {
         var task = await LoadTask(taskId, ct); EnsureSupervisor(task.Milestone!.Topic!);
+        if (task.Status != ProgressTaskStatus.SubmittedForReview)
+            throw new InvalidOperationException("Only tasks submitted for review can be approved or returned for revision.");
         if (request.Approve && task.Assignees.Count == 0) throw new InvalidOperationException("Task has no assignees.");
         if (!request.Approve && string.IsNullOrWhiteSpace(request.Comment)) throw new ArgumentException("A comment is required when requesting revision.");
         var old = task.Status.ToString(); task.Status = request.Approve ? ProgressTaskStatus.Completed : ProgressTaskStatus.RevisionRequired;
