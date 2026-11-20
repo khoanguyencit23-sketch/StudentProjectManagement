@@ -53,9 +53,14 @@ public sealed class StatisticsService : IStatisticsService
         var pendingSubmissions = await _context.Submissions
             .CountAsync(s => s.Status == SubmissionStatus.Pending, cancellationToken);
 
-        var grades = await _context.Grades.AsNoTracking().ToListAsync(cancellationToken);
-        var gradedTopics = grades.Count;
-        var averageGrade = gradedTopics > 0 ? grades.Average(g => g.TotalScore) : 0;
+        var lockedGrades = await _context.Grades
+            .Include(g => g.TopicRegistration).ThenInclude(r => r!.Topic)
+            .AsNoTracking()
+            .Where(g => g.IsLocked)
+            .ToListAsync(cancellationToken);
+        var finalGrades = BuildCompleteFinalGrades(lockedGrades);
+        var gradedTopics = finalGrades.Count;
+        var averageGrade = gradedTopics > 0 ? finalGrades.Average(g => g.FinalScore) : 0;
 
         return new DashboardStatsDto
         {
@@ -104,10 +109,11 @@ public sealed class StatisticsService : IStatisticsService
             .ToListAsync(cancellationToken);
 
         var grades = await _context.Grades
-            .Include(g => g.TopicRegistration)
+            .Include(g => g.TopicRegistration).ThenInclude(r => r!.Topic)
             .AsNoTracking()
-            .Where(g => approvedRegistrationIds.Contains(g.TopicRegistrationId))
+            .Where(g => approvedRegistrationIds.Contains(g.TopicRegistrationId) && g.IsLocked)
             .ToListAsync(cancellationToken);
+        var completeFinalGrades = BuildCompleteFinalGrades(grades);
 
         return topics.Select(topic =>
         {
@@ -121,7 +127,7 @@ public sealed class StatisticsService : IStatisticsService
                 .Select(r => r.Id)
                 .ToHashSet();
 
-            var topicGrades = grades.Where(g =>
+            var topicFinalGrades = completeFinalGrades.Where(g =>
                 currentTopicRegistrationIds.Contains(g.TopicRegistrationId)).ToList();
 
             return new TopicSummaryDto
@@ -134,8 +140,8 @@ public sealed class StatisticsService : IStatisticsService
                 Status = topic.Status.ToString(),
                 MilestoneCount = topicMilestones.Count,
                 CompletedMilestones = completedCount,
-                AverageGrade = topicGrades.Count > 0
-                    ? Math.Round(topicGrades.Average(g => g.TotalScore), 2)
+                AverageGrade = topicFinalGrades.Count > 0
+                    ? Math.Round(topicFinalGrades.Average(g => g.FinalScore), 2)
                     : null
             };
         }).ToList();
@@ -175,14 +181,22 @@ public sealed class StatisticsService : IStatisticsService
 
     public async Task<byte[]> GenerateStudentGradeReportPdfAsync(Guid studentId, CancellationToken cancellationToken = default)
     {
-        var grade = await _context.Grades
+        var grades = await _context.Grades
             .Include(g => g.Details).ThenInclude(gd => gd.Criteria)
             .Include(g => g.TopicRegistration).ThenInclude(r => r!.Student)
             .Include(g => g.TopicRegistration).ThenInclude(r => r!.Topic)
             .Include(g => g.Grader)
-            .FirstOrDefaultAsync(g => g.TopicRegistration != null && g.TopicRegistration.StudentId == studentId, cancellationToken);
+            .AsNoTracking()
+            .Where(g => g.IsLocked && g.TopicRegistration != null && g.TopicRegistration.StudentId == studentId)
+            .OrderBy(g => g.EvaluationType)
+            .ToListAsync(cancellationToken);
 
-        if (grade == null) throw new KeyNotFoundException("Cannot find this student's result.");
+        if (grades.Count == 0)
+            throw new KeyNotFoundException("Cannot find this student's locked result.");
+
+        var firstGrade = grades[0];
+        var completeFinalGrades = BuildCompleteFinalGrades(grades);
+        var finalGrade = completeFinalGrades.FirstOrDefault();
 
         var document = Document.Create(container =>
         {
@@ -198,39 +212,52 @@ public sealed class StatisticsService : IStatisticsService
                 page.Content().PaddingVertical(1, Unit.Centimetre).Column(x =>
                 {
                     x.Spacing(10);
-                    x.Item().Text($"Student: {grade.Student?.FullName ?? "N/A"} ({grade.Student?.Email ?? "N/A"})");
-                    x.Item().Text($"Evaluator: {grade.Evaluator?.FullName ?? "N/A"}");
-                    x.Item().Text($"Topic: {grade.Topic?.Title ?? "N/A"}");
-                    x.Item().Text(text =>
+                    x.Item().Text($"Student: {firstGrade.Student?.FullName ?? "N/A"} ({firstGrade.Student?.Email ?? "N/A"})");
+                    x.Item().Text($"Topic: {firstGrade.Topic?.Title ?? "N/A"}");
+
+                    if (finalGrade != null)
                     {
-                        text.Span("Total Score: ").SemiBold();
-                        text.Span($"{grade.TotalScore}/10 ({grade.LetterGrade}) - {(grade.IsPassed ? "PASSED" : "FAILED")}")
-                            .Bold().FontColor(grade.IsPassed ? Colors.Green.Medium : Colors.Red.Medium);
-                    });
-
-                    x.Item().Text($"Feedback: {grade.Feedback ?? "None"}");
-                    x.Item().PaddingTop(15).Text("GRADE DETAILS:").SemiBold();
-
-                    x.Item().Table(table =>
+                        x.Item().Text(text =>
+                        {
+                            text.Span("Final score (average of Chairman, Reviewer, Supervisor): ").SemiBold();
+                            text.Span($"{finalGrade.FinalScore:0.00}/10").Bold();
+                        });
+                    }
+                    else
                     {
-                        table.ColumnsDefinition(columns =>
-                        {
-                            columns.RelativeColumn(3);
-                            columns.RelativeColumn(1);
-                        });
+                        x.Item().Text("Final score: Not available - all three locked evaluations are required.").Italic();
+                    }
 
-                        table.Header(header =>
-                        {
-                            header.Cell().BorderBottom(1).Padding(2).Text("Criteria").SemiBold();
-                            header.Cell().BorderBottom(1).Padding(2).Text("Score").SemiBold();
-                        });
+                    foreach (var grade in grades)
+                    {
+                        x.Item().PaddingTop(12).Text($"{grade.EvaluationType} - {grade.Evaluator?.FullName ?? "N/A"}: {grade.TotalScore:0.00}/10").SemiBold();
+                        if (!string.IsNullOrWhiteSpace(grade.Comment))
+                            x.Item().Text($"Feedback: {grade.Comment}");
 
-                        foreach (var detail in grade.GradeDetails)
+                        if (grade.GradeDetails.Count > 0)
                         {
-                            table.Cell().BorderBottom(1).BorderColor(Colors.Grey.Lighten2).Padding(2).Text(detail.Criteria?.Name ?? "Criteria");
-                            table.Cell().BorderBottom(1).BorderColor(Colors.Grey.Lighten2).Padding(2).Text(detail.Score.ToString());
+                            x.Item().Table(table =>
+                            {
+                                table.ColumnsDefinition(columns =>
+                                {
+                                    columns.RelativeColumn(3);
+                                    columns.RelativeColumn(1);
+                                });
+
+                                table.Header(header =>
+                                {
+                                    header.Cell().BorderBottom(1).Padding(2).Text("Criteria").SemiBold();
+                                    header.Cell().BorderBottom(1).Padding(2).Text("Score").SemiBold();
+                                });
+
+                                foreach (var detail in grade.GradeDetails)
+                                {
+                                    table.Cell().BorderBottom(1).BorderColor(Colors.Grey.Lighten2).Padding(2).Text(detail.Criteria?.Name ?? "Criteria");
+                                    table.Cell().BorderBottom(1).BorderColor(Colors.Grey.Lighten2).Padding(2).Text(detail.Score.ToString("0.##"));
+                                }
+                            });
                         }
-                    });
+                    }
                 });
 
                 page.Footer().AlignCenter().Text(x =>
@@ -245,4 +272,35 @@ public sealed class StatisticsService : IStatisticsService
 
         return document.GeneratePdf();
     }
+
+    private static List<CompleteFinalGrade> BuildCompleteFinalGrades(IReadOnlyCollection<Grade> lockedGrades)
+    {
+        return lockedGrades
+            .Where(g => g.IsLocked && g.TopicRegistration?.Topic != null)
+            .GroupBy(g => g.TopicRegistrationId)
+            .Select(group =>
+            {
+                var topic = group.First().TopicRegistration!.Topic!;
+                var supervisor = group.FirstOrDefault(g =>
+                    g.GradedBy == topic.SupervisorId &&
+                    string.Equals(g.EvaluationType, "Supervisor", StringComparison.OrdinalIgnoreCase));
+                var chairman = group.FirstOrDefault(g =>
+                    string.Equals(g.EvaluationType, "Chairman", StringComparison.OrdinalIgnoreCase));
+                var reviewer = group.FirstOrDefault(g =>
+                    string.Equals(g.EvaluationType, "Reviewer", StringComparison.OrdinalIgnoreCase));
+
+                if (supervisor == null || chairman == null || reviewer == null)
+                    return null;
+
+                return new CompleteFinalGrade(
+                    group.Key,
+                    Math.Round((supervisor.TotalScore + chairman.TotalScore + reviewer.TotalScore) / 3d, 2));
+            })
+            .Where(g => g != null)
+            .Select(g => g!)
+            .ToList();
+    }
+
+    private sealed record CompleteFinalGrade(Guid TopicRegistrationId, double FinalScore);
+
 }
