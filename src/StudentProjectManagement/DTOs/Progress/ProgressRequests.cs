@@ -9,6 +9,7 @@ public class CreateTaskRequest
     [Required] public string Title { get; set; } = string.Empty;
     [MaxLength(2000)] public string? Description { get; set; }
     [Required] public DateTimeOffset Deadline { get; set; }
+    [Range(typeof(decimal), "0.01", "1000")] public decimal? Weight { get; set; }
     [MinLength(1)] public List<TaskAssigneeRequest> Assignees { get; set; } = new();
 }
 public sealed class TaskAssigneeRequest
