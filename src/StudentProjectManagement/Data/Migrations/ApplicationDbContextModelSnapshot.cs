@@ -78,6 +78,14 @@ namespace StudentProjectManagement.Data.Migrations
                     b.Property<DateTimeOffset>("DefenseDate")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("AcademicYear")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Semester")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
