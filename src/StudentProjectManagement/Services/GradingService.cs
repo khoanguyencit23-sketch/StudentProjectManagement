@@ -174,8 +174,23 @@ public sealed class GradingService : IGradingService
         if (!IsLecturer || _currentUserService.UserId is not Guid userId)
             throw new UnauthorizedAccessException("Only an authenticated Lecturer can retrieve their own grades.");
 
-        var grades = await GetGradesByTopicAsync(topicId, cancellationToken);
-        return grades.Where(g => g.GradedBy == userId).ToList();
+        var topicExists = await _context.Topics.AnyAsync(t => t.Id == topicId, cancellationToken);
+        if (!topicExists)
+            throw new KeyNotFoundException($"Topic '{topicId}' was not found.");
+
+        var grades = await _context.Grades
+            .Include(g => g.Student)
+            .Include(g => g.TopicRegistration).ThenInclude(r => r!.Topic)
+            .Include(g => g.Grader)
+            .Include(g => g.Details).ThenInclude(d => d.Criteria)
+            .AsNoTracking()
+            .Where(g => g.TopicRegistration != null &&
+                        g.TopicRegistration.TopicId == topicId &&
+                        g.GradedBy == userId)
+            .OrderBy(g => g.StudentId)
+            .ToListAsync(cancellationToken);
+
+        return grades.Select(MapGradeToDto).ToList();
     }
 
         public async Task<FinalGradeSummaryDto> GetFinalGradeByRegistrationAsync(
