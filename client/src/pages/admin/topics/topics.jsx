@@ -21,6 +21,11 @@ function AdminTopics() {
     const [statusFilter, setStatusFilter] = useState("All");
     const [departmentFilter, setDepartmentFilter] = useState("All");
     const [categories, setCategories] = useState([]);
+    const [managedCategories, setManagedCategories] = useState([]);
+    const [newCategoryName, setNewCategoryName] = useState("");
+    const [categoryAdminError, setCategoryAdminError] = useState("");
+    const [categoryAdminMessage, setCategoryAdminMessage] = useState("");
+    const [categorySaving, setCategorySaving] = useState(false);
     const [supervisors, setSupervisors] = useState([]);
     const [categoryFilter, setCategoryFilter] = useState([]);
 
@@ -98,6 +103,55 @@ function AdminTopics() {
     useEffect(() => {
         loadSupervisors();
     }, [loadSupervisors]);
+
+    const loadManagedCategories = useCallback(async () => {
+        try {
+            const res = await topicApi.getManageCategories();
+            const items = res.data?.data || res.data || [];
+            setManagedCategories(Array.isArray(items) ? items : []);
+            await loadCategories();
+        } catch (requestError) {
+            setCategoryAdminError(requestError.response?.data?.message || "Unable to load category settings.");
+        }
+    }, [loadCategories]);
+
+    useEffect(() => {
+        loadManagedCategories();
+    }, [loadManagedCategories]);
+
+    const handleCreateCategory = async (event) => {
+        event.preventDefault();
+        const name = newCategoryName.trim();
+        if (!name) return;
+        setCategorySaving(true);
+        setCategoryAdminError("");
+        setCategoryAdminMessage("");
+        try {
+            await topicApi.createCategory({ name });
+            setNewCategoryName("");
+            setCategoryAdminMessage("Category created and activated.");
+            await loadManagedCategories();
+        } catch (requestError) {
+            setCategoryAdminError(requestError.response?.data?.message || "Unable to create category.");
+        } finally {
+            setCategorySaving(false);
+        }
+    };
+
+    const handleToggleCategory = async (category) => {
+        setCategorySaving(true);
+        setCategoryAdminError("");
+        setCategoryAdminMessage("");
+        try {
+            await topicApi.setCategoryActive(category.id, !category.isActive);
+            setCategoryAdminMessage(`Category ${category.isActive ? "deactivated" : "activated"}.`);
+            await loadManagedCategories();
+        } catch (requestError) {
+            setCategoryAdminError(requestError.response?.data?.message || "Unable to change category status.");
+        } finally {
+            setCategorySaving(false);
+        }
+    };
 
     const filteredTopics = useMemo(() => {
         const keyword = search.toLowerCase();
@@ -371,6 +425,39 @@ function AdminTopics() {
                         )}
                     </div>
                 )}
+
+                <section style={{ margin: "0 20px 18px", padding: 16, border: "1px solid #e2e8f0", borderRadius: 10, background: "#fff" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+                        <div>
+                            <h3 style={{ margin: 0, fontSize: 15 }}>Topic Categories</h3>
+                            <p style={{ margin: "4px 0 0", color: "#64748b", fontSize: 12 }}>Used categories are retained and can only be deactivated, not physically deleted.</p>
+                        </div>
+                        <form onSubmit={handleCreateCategory} style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                            <input
+                                value={newCategoryName}
+                                onChange={(event) => setNewCategoryName(event.target.value)}
+                                maxLength={100}
+                                placeholder="New category name"
+                                aria-label="New category name"
+                                required
+                                style={{ border: "1px solid #cbd5e1", borderRadius: 7, padding: "8px 10px" }}
+                            />
+                            <button type="submit" disabled={categorySaving} style={{ border: 0, borderRadius: 7, padding: "8px 12px", color: "#fff", background: "#4f46e5" }}>Add Category</button>
+                        </form>
+                    </div>
+                    {categoryAdminError && <p role="alert" style={{ color: "#b91c1c", fontSize: 12 }}>{categoryAdminError}</p>}
+                    {categoryAdminMessage && <p role="status" style={{ color: "#15803d", fontSize: 12 }}>{categoryAdminMessage}</p>}
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+                        {managedCategories.map((category) => (
+                            <span key={category.id} style={{ display: "inline-flex", alignItems: "center", gap: 8, borderRadius: 18, padding: "5px 10px", background: category.isActive ? "#eef2ff" : "#f1f5f9", color: category.isActive ? "#4338ca" : "#64748b", fontSize: 12 }}>
+                                {category.name} · {category.isActive ? "Active" : "Inactive"}
+                                <button type="button" disabled={categorySaving} onClick={() => handleToggleCategory(category)} style={{ border: 0, background: "transparent", color: "inherit", cursor: "pointer", fontWeight: 700 }}>
+                                    {category.isActive ? "Deactivate" : "Activate"}
+                                </button>
+                            </span>
+                        ))}
+                    </div>
+                </section>
 
                 <div className="at-table-heading">
                     <div>
