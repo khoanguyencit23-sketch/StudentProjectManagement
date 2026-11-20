@@ -173,7 +173,7 @@ public sealed class GradingServiceTests
         await supervisorService.CreateGradeAsync(new CreateGradeRequest
         {
             TopicRegistrationId = seed.RegistrationId,
-            ManualTotalScore = 8.0
+            ManualTotalScore = 80
         });
 
         // Grading again by same supervisor should throw
@@ -195,7 +195,7 @@ public sealed class GradingServiceTests
         var grade = await supervisorService.CreateGradeAsync(new CreateGradeRequest
         {
             TopicRegistrationId = seed.RegistrationId,
-            ManualTotalScore = 8.0
+            ManualTotalScore = 80
         });
 
         // Admin locks the grade
@@ -244,7 +244,7 @@ public sealed class GradingServiceTests
         var grade = await supervisorService.CreateGradeAsync(new CreateGradeRequest
         {
             TopicRegistrationId = seed.RegistrationId,
-            ManualTotalScore = 8.0
+            ManualTotalScore = 80
         });
 
         // Lecturer tries to lock grade -> throws UnauthorizedAccessException
