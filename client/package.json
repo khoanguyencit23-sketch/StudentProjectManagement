@@ -10,7 +10,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
+<<<<<<< HEAD
     "axios": "^1.20.0",
+=======
+    "axios": "^1.21.1",
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
     "lucide-react": "^1.70.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

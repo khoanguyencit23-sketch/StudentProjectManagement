@@ -17,8 +17,11 @@ export default defineConfig([
       globals: globals.browser,
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
+<<<<<<< HEAD
     rules: {
       'react-hooks/set-state-in-effect': 'off',
     },
+=======
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
   },
 ])

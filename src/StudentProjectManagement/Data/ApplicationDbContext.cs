@@ -35,6 +35,11 @@ public sealed class ApplicationDbContext : DbContext
 
     public DbSet<Submission> Submissions => Set<Submission>();
 
+    public DbSet<ProjectTask> ProjectTasks => Set<ProjectTask>();
+    public DbSet<TaskAssignee> TaskAssignees => Set<TaskAssignee>();
+    public DbSet<ProgressHistory> ProgressHistories => Set<ProgressHistory>();
+    public DbSet<TaskFeedback> TaskFeedbacks => Set<TaskFeedback>();
+
     public DbSet<Grade> Grades => Set<Grade>();
 
     public DbSet<EvaluationCriteria> EvaluationCriteria => Set<EvaluationCriteria>();
