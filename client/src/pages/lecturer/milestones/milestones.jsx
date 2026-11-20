@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { milestoneApi, topicApi } from "../../../services/api";
+import LecturerTaskManagementPanel from "./LecturerTaskManagementPanel";
 import "./milestones.css";
 
 export default function LecturerMilestones() {
@@ -422,6 +423,7 @@ export default function LecturerMilestones() {
                     </div>
                 </div>
             )}
+            {selectedTopicId && <LecturerTaskManagementPanel topicId={selectedTopicId} milestones={milestones} />}
         </div>
     );
 }
