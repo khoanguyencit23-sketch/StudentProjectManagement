@@ -451,7 +451,9 @@ public sealed class DefenseScheduleBusinessRuleTests
     {
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
         var seed = await SeedAsync(db);
-        var chairman = await db.CommitteeMembers.SingleAsync(x => x.CommitteeId == seed.CommitteeId && x.MemberRole == "Chairman");
+        var committee = await db.DefenseCommittees.Include(x => x.Members).SingleAsync(x => x.Id == seed.CommitteeId);
+        var chairman = committee.Members.Single(x => x.MemberRole == "Chairman");
+        committee.Members.Remove(chairman);
         db.CommitteeMembers.Remove(chairman);
         await db.SaveChangesAsync();
         var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Admin"));
