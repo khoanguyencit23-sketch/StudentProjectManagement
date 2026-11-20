@@ -249,8 +249,8 @@ public sealed class GradingBusinessRuleTests
         var reviewer = new GradingService(db, MockUser(seed.ReviewerId, "Lecturer"));
 
         var supervisorGrade = await supervisor.CreateGradeAsync(ManualRequest(seed.RegistrationId, 80));
-        var chairmanGrade = await chairman.CreateGradeAsync(ManualRequest(seed.RegistrationId, 9));
-        var reviewerGrade = await reviewer.CreateGradeAsync(ManualRequest(seed.RegistrationId, 10));
+        var chairmanGrade = await chairman.CreateGradeAsync(ManualRequest(seed.RegistrationId, 90));
+        var reviewerGrade = await reviewer.CreateGradeAsync(ManualRequest(seed.RegistrationId, 100));
         await admin.LockGradeAsync(supervisorGrade.Id);
         await admin.LockGradeAsync(chairmanGrade.Id);
         await admin.LockGradeAsync(reviewerGrade.Id);
@@ -329,7 +329,7 @@ public sealed class GradingBusinessRuleTests
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
         var seed = await SeedAsync(db);
         var chairmanService = new GradingService(db, MockUser(seed.ChairmanId, "Lecturer"));
-        var grade = await chairmanService.CreateGradeAsync(ManualRequest(seed.RegistrationId, 8));
+        var grade = await chairmanService.CreateGradeAsync(ManualRequest(seed.RegistrationId, 80));
         var supervisorService = new GradingService(db, MockUser(seed.SupervisorId, "Lecturer"));
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
