@@ -30,8 +30,15 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
             .OrderByDescending(c => c.DefenseDate)
             .ToListAsync(cancellationToken);
 
-        return committees.Select(MapCommitteeToDto).ToList();
+        return committees
+            .Select(MapCommitteeToDto)
+            .Where(x => x.Slots.Count > 0 || IsAdmin)
+            .ToList();
     }
+
+    public Task<IReadOnlyCollection<DefenseCommitteeDto>> GetMyScheduleAsync(
+        CancellationToken cancellationToken = default) =>
+        GetCommitteesAsync(cancellationToken);
 
     public async Task<DefenseCommitteeDto> GetCommitteeByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
@@ -43,7 +50,10 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
             .FirstOrDefaultAsync(c => c.Id == id, cancellationToken)
             ?? throw new KeyNotFoundException($"Defense committee with ID '{id}' was not found.");
 
-        return MapCommitteeToDto(committee);
+        var dto = MapCommitteeToDto(committee);
+        if (!IsAdmin && dto.Slots.Count == 0)
+            throw new UnauthorizedAccessException("You do not have permission to view this defense committee.");
+        return dto;
     }
 
     public async Task<DefenseCommitteeDto> CreateCommitteeAsync(
@@ -300,7 +310,27 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
             throw new UnauthorizedAccessException("Only lecturers or administrators can manage defense schedules.");
     }
 
-    private static DefenseCommitteeDto MapCommitteeToDto(DefenseCommittee c) => new()
+    private bool CanViewSlot(DefenseSlot slot)
+    {
+        if (IsAdmin) return true;
+        var registration = slot.TopicRegistration;
+        if (registration is null) return false;
+
+        if (IsLecturer)
+        {
+            var supervisesTopic = registration.Topic?.SupervisorId == _currentUserService.UserId;
+            var assignedChairOrReviewer = slot.Committee?.Members.Any(m =>
+                m.LecturerId == _currentUserService.UserId &&
+                (string.Equals(m.MemberRole, "Chairman", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(m.MemberRole, "Reviewer", StringComparison.OrdinalIgnoreCase))) == true;
+            return supervisesTopic || assignedChairOrReviewer;
+        }
+
+        return string.Equals(_currentUserService.Role, nameof(UserRole.Student), StringComparison.OrdinalIgnoreCase) &&
+               registration.StudentId == _currentUserService.UserId;
+    }
+
+    private DefenseCommitteeDto MapCommitteeToDto(DefenseCommittee c) => new()
     {
         Id = c.Id,
         Name = c.Name,
@@ -315,7 +345,7 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
             LecturerEmail = m.Lecturer?.Email ?? string.Empty,
             MemberRole = m.MemberRole
         }).ToList(),
-        Slots = c.Slots.Select(s => new DefenseSlotDto
+        Slots = c.Slots.Where(CanViewSlot).Select(s => new DefenseSlotDto
         {
             Id = s.Id,
             CommitteeId = s.CommitteeId,
