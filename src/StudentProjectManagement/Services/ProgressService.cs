@@ -122,6 +122,22 @@ public sealed class ProgressService : IProgressService
         await SaveWithConcurrency(ct); await RecalculateMilestone(task.MilestoneId, ct); return Map(task);
     }
 
+    public async Task<TaskDto> MarkTaskUncompleteAsync(Guid taskId, UncompleteTaskRequest request, CancellationToken ct)
+    {
+        var task = await LoadTask(taskId, ct);
+        EnsureSupervisor(task.Milestone!.Topic!);
+        if (task.Status == ProgressTaskStatus.Uncomplete)
+            throw new InvalidOperationException("This task is already marked Uncomplete.");
+        if (string.IsNullOrWhiteSpace(request.Reason))
+            throw new ArgumentException("A reason is required when marking a task Uncomplete.");
+
+        var previous = $"{task.Status}|{task.CompletionPercent}";
+        task.Status = ProgressTaskStatus.Uncomplete;
+        AddHistory(task.Id, "TaskUncomplete", previous, $"{task.Status}|Reason: {request.Reason.Trim()}");
+        await SaveWithConcurrency(ct);
+        await RecalculateMilestone(task.MilestoneId, ct);
+        return Map(task);
+    }
     public async Task<ProjectProgressDto> GetProgressAsync(Guid topicId, CancellationToken ct)
     {
         var topic = await db.Topics.FirstOrDefaultAsync(x => x.Id == topicId, ct) ?? throw new KeyNotFoundException("Project/topic not found.");
