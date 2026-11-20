@@ -191,6 +191,14 @@ function AdminTopics() {
             setFormError("Please fill in the topic title.");
             return;
         }
+        if (!formData.supervisorId) {
+            setFormError("Please assign an approved Lecturer as the topic Supervisor.");
+            return;
+        }
+        if (formData.categoryIds.length === 0) {
+            setFormError("Select at least one active Category.");
+            return;
+        }
 
         const maxSlotsNum = parseInt(formData.maxSlots, 10) || 1;
         setSubmitting(true);
@@ -199,6 +207,7 @@ function AdminTopics() {
         try {
             const payload = {
                 title: formData.title.trim(),
+                supervisorId: formData.supervisorId,
                 description: formData.description.trim() || formData.title.trim(),
                 major: formData.department.trim(),
                 domain: formData.domain.trim() || "Web Development",
@@ -499,6 +508,22 @@ function AdminTopics() {
                         </div>
 
                         <form onSubmit={handleSubmit}>
+                            <div className="at-form-group">
+                                <label>Assigned Supervisor *</label>
+                                <select
+                                    name="supervisorId"
+                                    value={formData.supervisorId}
+                                    onChange={handleInputChange}
+                                    required
+                                >
+                                    <option value="">Select an approved Lecturer</option>
+                                    {supervisors.map((supervisor) => (
+                                        <option key={supervisor.id} value={supervisor.id}>
+                                            {supervisor.fullName} ({supervisor.email})
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
                             <div className="at-form-group">
                                 <label>Topic Title *</label>
                                 <input
