@@ -7,6 +7,7 @@ public sealed class ProjectTask : BaseEntity
     public string Title { get; set; } = string.Empty;
     public string? Description { get; set; }
     public DateTimeOffset Deadline { get; set; }
+    public decimal? Weight { get; set; }
     public TaskStatus Status { get; set; } = TaskStatus.ToDo;
     public decimal CompletionPercent { get; set; }
     public string? Result { get; set; }
