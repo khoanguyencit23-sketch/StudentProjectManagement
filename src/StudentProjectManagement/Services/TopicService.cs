@@ -132,6 +132,7 @@ public sealed class TopicService : ITopicService
 
         // Validate category references before creating the Topic so invalid requests
         // cannot leave an orphan Topic row behind.
+        EnsureAtLeastOneCategory(request.CategoryIds);
         await ValidateCategoryIdsAsync(request.CategoryIds, cancellationToken);
 
         var topic = new Topic
@@ -190,6 +191,7 @@ public sealed class TopicService : ITopicService
         // Validate before changing Topic fields or removing existing links.
         if (request.CategoryIds is not null)
         {
+            EnsureAtLeastOneCategory(request.CategoryIds);
             await ValidateCategoryIdsAsync(request.CategoryIds, cancellationToken);
         }
 
@@ -335,6 +337,7 @@ public sealed class TopicService : ITopicService
         }
 
         // Validate before creating either the proposed Topic or its registration.
+        EnsureAtLeastOneCategory(request.CategoryIds);
         await ValidateCategoryIdsAsync(request.CategoryIds, cancellationToken);
 
         var hasApproved = await _context.TopicRegistrations
@@ -577,11 +580,16 @@ public sealed class TopicService : ITopicService
     public async Task<IReadOnlyCollection<CategoryDto>> GetCategoriesAsync(
         CancellationToken cancellationToken = default)
     {
-        return await _context.Categories.AsNoTracking().OrderBy(c => c.Name)
+        return await _context.Categories.AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.Name)
             .Select(c => new CategoryDto { Id = c.Id, Name = c.Name })
             .ToListAsync(cancellationToken);
     }
 
+    private static void EnsureAtLeastOneCategory(IReadOnlyCollection<Guid>? categoryIds)
+    {
+        if (categoryIds is null || categoryIds.Count == 0)
+            throw new ArgumentException("At least one active Category is required.");
+    }
     private async Task ValidateCategoryIdsAsync(
         IReadOnlyCollection<Guid>? categoryIds,
         CancellationToken cancellationToken)
@@ -598,7 +606,7 @@ public sealed class TopicService : ITopicService
         }
 
         var validCount = await _context.Categories.CountAsync(
-            category => distinctIds.Contains(category.Id),
+            category => category.IsActive && distinctIds.Contains(category.Id),
             cancellationToken);
 
         if (validCount != distinctIds.Count)
