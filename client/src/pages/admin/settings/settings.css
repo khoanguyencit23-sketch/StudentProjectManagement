@@ -226,3 +226,45 @@
         width: 100%;
     }
 }
+
+.as-save-top:disabled,
+.as-save-btn:disabled,
+.as-reset-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.as-error-message,
+.as-loading-message,
+.as-notice-message {
+    margin-bottom: 20px;
+    padding: 13px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.as-error-message {
+    border: 1px solid #fecaca;
+    background: #fef2f2;
+    color: #b91c1c;
+}
+
+.as-loading-message {
+    border: 1px solid #bfdbfe;
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+.as-notice-message {
+    border: 1px solid #dbe3ed;
+    background: #f8fafc;
+    color: #475569;
+}
+
+.as-form-group input:disabled,
+.as-form-group select:disabled,
+.as-toggle-row input:disabled {
+    background: #f8fafc;
+    cursor: not-allowed;
+}
