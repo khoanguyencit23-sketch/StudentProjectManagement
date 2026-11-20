@@ -1,46 +1,43 @@
-# Six-module integration status
+# CPMS v1.2 hardening status
 
-## Target branch
+## Working branch
 
-- Branch: `integration/cpms-six-modules-20261120`
-- Base: `feature/account-auth-foundation`
-- Base commit: `c77007dd49601896bee6e024936a759b37dc6533`
-- Protected branches `main`, `dev`, and the user's working branch are not modified by this integration branch.
+- Branch: `fix/cpms-v1.2-hardening-20261121`
+- Parent: `integration/cpms-six-modules-20261120`
+- Pull request: [#14 — CPMS v1.2 hardening](https://github.com/khoanguyencit23-sketch/StudentProjectManagement/pull/14)
+- The original integration branch and PR #12 remain unchanged.
 
-## Six functional modules
+## Changes included on this branch
 
-| Module | Source and integration approach | Current branch status |
-|---|---|---|
-| Authentication & Authorization | Kept the validated Account/Auth implementation from the base branch. | Retained |
-| Topic Management | Ported Topic Categories from `dev` into the existing TopicService/DTO/EF model; preserved AccountStatus checks, ApprovedAccount and bootstrap Admin/University seeding. | Backend entities/service/API and API client integrated; category selector/filter UI on Admin/Lecturer/Student topic pages remains to be ported |
-| Milestones & Project Progress | Ported consolidated-namespace Task/Progress models, service, DTOs, configuration, controller and API client; added task panels to Student/Lecturer milestones pages. | Backend + UI integrated; pending CI/runtime validation |
-| Submissions | Retained the existing SubmissionService and controller. | Retained |
-| Grading & Evaluation | Ported the compatible Grading Fix into the consolidated service/controller/DTO contract. | Backend final-grade endpoint, server-derived evaluator role and locked-final-grade statistics/report integrated |
-| Defense Schedule | Retained the existing consolidated DefenseScheduleService/UI; added active-member, future same-day slot and status lifecycle checks. | Backend rules integrated; pending tests |
+| Area | Implemented in this hardening batch |
+|---|---|
+| Auth | Five-minute password login lockout after five failures; five-minute purpose-specific OTP lockout; persisted state; approval/OTP email flows retained. |
+| Topic | Admin-only official topic create/update/delete and registration review; serializable registration review transaction and audit log; private student-proposal detail protection; Active Category state, admin status endpoint and at-least-one-active-category validation; Admin assigns/reassigns an approved Lecturer as Supervisor and reassignment audit. |
+| Progress | Blocked task cannot be reopened by the assignee; Supervisor-only reopen endpoint; BlockedReason DTO; task Weight and weighted progress; separate GroupCompletionScore; Uncomplete state/reason/history; overdue no longer overwrites task state; Milestone deadline audit + notification without cascading to task deadlines. |
+| Defense | Admin-only schedule management; personal role-filtered schedule endpoint; explicit AcademicYear/Semester; EndTime with a 20-minute default/backfill; same-day one-room and interval-overlap checks; three distinct Chairman/Reviewer/Supervisor roles; serializable slot assignment. |
+| Grading | Only the original evaluator may update/delete their own unlocked grade; Admin locks; duplicate unversioned lock route removed; official score is one manually submitted 0–100 total, with no criterion aggregation; Pass is strictly greater than 40. |
+| Statistics | School-wide dashboard, topic summary and PDF are Admin-only; Student report export is limited to Admin or the owning Student; shared six-field filter is applied to Dashboard, Topic Summary and PDF. |
 
-## Source branches reviewed
+## Remaining blockers before this PR can be marked Ready
 
-- `dev`: used as the source for Topic Categories only; did not copy its old DbSeeder or ApplicationDbContext over Account/Auth.
-- `grading-fix`: ported the five-file grading improvement into the consolidated architecture.
-- `feature/project-progress`: selectively ported consolidated namespace service/models/configuration and implemented lightweight task UI. Did not copy its conflicted App.jsx or api.js.
-- `feature/project-grading-backup`: not merged; it is a separate legacy multi-project architecture and has a different Grade relationship model.
-- `project-schedule-update`: not merged wholesale; it is a separate DefenseScheduleManagement application with its own DbContext/authentication. Existing CPMS defense module was enhanced instead.
-- `feature/unit-tests`: not merged wholesale because Auth tests target an older AuthService contract. Relevant tests still need adaptation to the current Account/Auth and new services.
-- `feature/topic-management`: old branch already superseded by the module's changes merged to `dev`; only the newer Categories delta was ported.
+1. Topic v1.2 group workflow is not implemented: `StudentGroup`, `GroupMember`, `Invited/Joined`, nullable `TopicRegistration.GroupId`, invitation acceptance, minimum two Joined members, group-level active registration, Leader-only cancellation.
+2. Supervisor Assignment lifecycle is not implemented: `PendingAcceptance`, Lecturer Accept, Topic closing only after Accept, and cancellation returning the Topic to Published.
+3. Progress still needs full Group Leader authority, one-assignee self-select workflow, Member Contribution and configurable Uncomplete deduction. Supervisor replacement currently reassigns the Topic's SupervisorId and preserves Topic-linked project data, but does not yet model assignment history as a dedicated SupervisorAssignment entity.
+4. Defense still needs a persisted `DefenseDay` aggregate/unique room-per-day constraint, schedule window rules relative to Supervisor Accept, and explicit 15+5 session breakdown. Current same-day room and overlap validation is service-enforced in a serializable transaction.
+5. Grading still needs per-Student grade records for group registrations and explicit Absent/0/Fail outcomes; the legacy single-Student TopicRegistration model does not yet support multi-student groups.
+6. Statistics export to XLSX/CSV, export history, and dedicated Lecturer-own-groups/Student-self-statistics APIs remain to be implemented.
+7. Full runtime role-based smoke tests and browser-based FE–BE verification remain outstanding. CI does not replace these acceptance tests.
 
-## Database migrations added
+## Database migrations added in this hardening branch
 
-Migrations are sequenced after the base branch's Account/Auth and System Settings migrations:
+- `20261121100000_AddAuthenticationLockoutFields`
+- `20261121110000_AddCategoryActiveFlag`
+- `20261121120000_AddProjectTaskWeight`
+- `20261121130000_AddDefenseAcademicPeriod`
+- `20261121140000_AddDefenseSlotEndTime`
 
-1. `20261120190000_AddTopicCategories`
-2. `20261120191000_AddProgressManagement`
+Legacy defense slots are backfilled to EndTime = ScheduledTime + 20 minutes. Apply migrations only to a separate test database after backing it up; this branch has not been applied to the developer's local database.
 
-The branch's `ApplicationDbContextModelSnapshot` was updated for Categories, TopicCategories, ProjectTasks, TaskAssignees, ProgressHistories, TaskFeedbacks, and Milestone.Status.
+## Validation
 
-## Validation state
-
-- GitHub source review and manual compatibility port completed for the changes listed above.
-- GitHub Actions run `44729931710` passed: Frontend lint + production build; Backend restore + build; EF migrations applied to SQL Server 2022; Unit Tests 58 passed, 0 failed, 0 skipped.
-- Runtime role-based API checks and local developer-machine smoke tests have not yet been run on this integration branch.
-- Defense slot duration and interval-overlap rules remain outstanding because the consolidated model does not currently have an EndTime/duration field.
-- The existing UI and API contracts outside the changed modules have been retained rather than replaced by incompatible branch snapshots.
+CI runs on this branch must complete after the latest commit. Earlier green runs validate only the commit SHA stated in each run, not later commits. Do not mark this PR Ready or merge it until the blockers above have been resolved and role-based runtime acceptance tests pass.
