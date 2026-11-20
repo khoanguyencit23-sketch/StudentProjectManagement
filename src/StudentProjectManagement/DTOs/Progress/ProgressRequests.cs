@@ -27,6 +27,12 @@ public sealed class UpdateTaskProgressRequest
     [MaxLength(1000)] public string? BlockedReason { get; set; }
     [Required] public string RowVersion { get; set; } = string.Empty;
 }
+public sealed class MarkTaskUncompleteRequest
+{
+    [Required, MinLength(3), MaxLength(1000)]
+    public string Reason { get; set; } = string.Empty;
+}
+
 public sealed class ReviewTaskRequest
 {
     public bool Approve { get; set; }
