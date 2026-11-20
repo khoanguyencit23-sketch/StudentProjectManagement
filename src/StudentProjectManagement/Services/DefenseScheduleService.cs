@@ -51,6 +51,10 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
         CancellationToken cancellationToken = default)
     {
         EnsureCanManage();
+        if (request.DefenseDate <= DateTimeOffset.UtcNow)
+            throw new ArgumentException("Defense date must be in the future.");
+        if (request.Members.Select(x => x.LecturerId).Distinct().Count() != request.Members.Count)
+            throw new ArgumentException("A lecturer can only be added once to a committee.");
 
         var committee = new DefenseCommittee
         {
@@ -70,7 +74,7 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
                     ?? throw new KeyNotFoundException($"Lecturer with ID '{m.LecturerId}' not found.");
 
                 var isLecturer = lecturer.UserRoles.Any(ur => ur.Role.Name == nameof(UserRole.Lecturer) || ur.Role.Name == nameof(UserRole.Admin));
-                if (!isLecturer)
+                if (!isLecturer || lecturer.AccountStatus != AccountStatus.Active || lecturer.ApprovalStatus != ApprovalStatus.Approved || lecturer.EmailVerificationStatus != EmailVerificationStatus.Verified)
                 {
                     throw new InvalidOperationException($"User '{lecturer.FullName}' does not have the Lecturer role and cannot be added to a committee.");
                 }
@@ -124,7 +128,7 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
             ?? throw new KeyNotFoundException($"Lecturer with ID '{request.LecturerId}' was not found.");
 
         var isLecturer = lecturer.UserRoles.Any(ur => ur.Role.Name == nameof(UserRole.Lecturer) || ur.Role.Name == nameof(UserRole.Admin));
-        if (!isLecturer)
+        if (!isLecturer || lecturer.AccountStatus != AccountStatus.Active || lecturer.ApprovalStatus != ApprovalStatus.Approved || lecturer.EmailVerificationStatus != EmailVerificationStatus.Verified)
         {
             throw new InvalidOperationException($"User '{lecturer.FullName}' does not have the Lecturer role and cannot be added to a committee.");
         }
@@ -176,6 +180,11 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
         var committee = await _context.DefenseCommittees
             .FirstOrDefaultAsync(c => c.Id == committeeId, cancellationToken)
             ?? throw new KeyNotFoundException($"Defense committee with ID '{committeeId}' was not found.");
+
+        if (request.ScheduledTime <= DateTimeOffset.UtcNow)
+            throw new ArgumentException("Defense slot must be scheduled in the future.");
+        if (request.ScheduledTime.UtcDateTime.Date != committee.DefenseDate.UtcDateTime.Date)
+            throw new ArgumentException("Defense slot must be scheduled on the committee's defense date.");
 
         var registration = await _context.TopicRegistrations
             .Include(r => r.Student)
@@ -259,7 +268,15 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
             .FirstOrDefaultAsync(s => s.Id == slotId, cancellationToken)
             ?? throw new KeyNotFoundException($"Defense slot '{slotId}' was not found.");
 
-        slot.Status = request.Status.Trim();
+        var requestedStatus = request.Status.Trim();
+        var allowedStatuses = new[] { "Scheduled", "Completed", "Cancelled" };
+        if (!allowedStatuses.Contains(requestedStatus, StringComparer.OrdinalIgnoreCase))
+            throw new ArgumentException("Status must be Scheduled, Completed or Cancelled.");
+        if (!string.Equals(slot.Status, "Scheduled", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(slot.Status, requestedStatus, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Completed or cancelled defense slots are terminal; create a new slot to reschedule.");
+
+        slot.Status = requestedStatus;
         await _context.SaveChangesAsync(cancellationToken);
 
         return new DefenseSlotDto
