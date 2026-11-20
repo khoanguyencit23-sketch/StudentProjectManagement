@@ -883,6 +883,7 @@ namespace StudentProjectManagement.Data.Migrations
             modelBuilder.Entity("StudentProjectManagement.Models.Grade", b =>
                 {
                     b.Navigation("Details");
+                    b.Navigation("Student");
                 });
 
             modelBuilder.Entity("StudentProjectManagement.Models.Milestone", b =>
