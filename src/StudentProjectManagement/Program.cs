@@ -50,6 +50,7 @@ builder.Services.AddScoped<IAdminService, AdminService>();
 builder.Services.AddScoped<IAccountApprovalService, AccountApprovalService>();
 builder.Services.AddScoped<IAuthorizationHandler, AccountAuthorizationHandler>();
 builder.Services.AddScoped<IUniversityManagementService, UniversityManagementService>();
+builder.Services.AddScoped<IAdminSystemSettingsService, AdminSystemSettingsService>();
 builder.Services.AddScoped<IDepartmentService, DepartmentService>();
 builder.Services.AddSingleton(TimeProvider.System);
 
