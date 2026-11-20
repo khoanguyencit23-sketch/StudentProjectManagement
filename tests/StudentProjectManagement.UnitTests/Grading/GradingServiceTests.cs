@@ -279,13 +279,9 @@ public sealed class GradingServiceTests
             Email = "reviewer@spm.local",
             PasswordHash = "hash"
         });
-        context.CommitteeMembers.Add(new CommitteeMember
-        {
-            Id = Guid.NewGuid(),
-            CommitteeId = committee.Id,
-            LecturerId = seed.CouncilMemberId,
-            MemberRole = "Chairman"
-        });
+        var existingChairmanAssignment = committee.Members
+            .Single(m => m.LecturerId == seed.CouncilMemberId);
+        existingChairmanAssignment.MemberRole = "Chairman";
         context.CommitteeMembers.Add(new CommitteeMember
         {
             Id = Guid.NewGuid(),
