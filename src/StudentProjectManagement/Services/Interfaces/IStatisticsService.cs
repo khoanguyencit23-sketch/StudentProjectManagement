@@ -4,8 +4,8 @@ namespace StudentProjectManagement.Services.Interfaces;
 
 public interface IStatisticsService
 {
-    Task<DashboardStatsDto> GetDashboardStatsAsync(CancellationToken cancellationToken = default);
-    Task<IReadOnlyCollection<TopicSummaryDto>> GetTopicSummariesAsync(CancellationToken cancellationToken = default);
-    Task<byte[]> GeneratePdfReportAsync(CancellationToken cancellationToken = default);
+    Task<DashboardStatsDto> GetDashboardStatsAsync(StatisticsFilterRequest? filter = null, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<TopicSummaryDto>> GetTopicSummariesAsync(StatisticsFilterRequest? filter = null, CancellationToken cancellationToken = default);
+    Task<byte[]> GeneratePdfReportAsync(StatisticsFilterRequest? filter = null, CancellationToken cancellationToken = default);
     Task<byte[]> GenerateStudentGradeReportPdfAsync(Guid studentId, CancellationToken cancellationToken = default);
 }
