@@ -16,7 +16,8 @@ export default function LecturerTaskManagementPanel({ topicId, milestones = [] }
     const [title, setTitle] = useState("");
     const [description, setDescription] = useState("");
     const [deadline, setDeadline] = useState("");
-    const [assigneeIds, setAssigneeIds] = useState([]);
+    const [assigneeId, setAssigneeId] = useState("");
+    const [weight, setWeight] = useState("");
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [busyTaskId, setBusyTaskId] = useState("");
@@ -57,17 +58,19 @@ export default function LecturerTaskManagementPanel({ topicId, milestones = [] }
         setMessage("");
         try {
             if (!milestoneId) throw new Error("Create a milestone before adding tasks.");
-            if (assigneeIds.length === 0) throw new Error("Select at least one approved project member.");
+            if (!assigneeId) throw new Error("Select one approved project member.");
             await progressApi.createTask(milestoneId, {
                 title: title.trim(),
                 description: description.trim() || null,
                 deadline: new Date(deadline).toISOString(),
-                assignees: assigneeIds.map((studentId, index) => ({ studentId, isMainAssignee: index === 0 })),
+                weight: weight.trim() ? Number(weight) : null,
+                assignees: [{ studentId: assigneeId, isMainAssignee: true }],
             });
             setTitle("");
             setDescription("");
             setDeadline("");
-            setAssigneeIds([]);
+            setAssigneeId("");
+            setWeight("");
             setMessage("Task created and assigned.");
             await loadData();
         } catch (requestError) {
@@ -89,6 +92,21 @@ export default function LecturerTaskManagementPanel({ topicId, milestones = [] }
             await loadData();
         } catch (requestError) {
             setError(requestError.response?.data?.message || "Unable to review task.");
+        } finally {
+            setBusyTaskId("");
+        }
+    };
+
+    const handleUnblock = async (task) => {
+        setBusyTaskId(task.id);
+        setError("");
+        setMessage("");
+        try {
+            await progressApi.unblockTask(task.id);
+            setMessage("Blocked task reopened as In Progress.");
+            await loadData();
+        } catch (requestError) {
+            setError(requestError.response?.data?.message || "Unable to reopen blocked task.");
         } finally {
             setBusyTaskId("");
         }
@@ -126,8 +144,13 @@ export default function LecturerTaskManagementPanel({ topicId, milestones = [] }
                     <input type="datetime-local" value={deadline} onChange={(event) => setDeadline(event.target.value)} required style={{ border: "1px solid #cbd5e1", borderRadius: 7, padding: 9 }} />
                 </label>
                 <label style={{ display: "grid", gap: 5, fontSize: 12, color: "#475569" }}>
-                    Approved students (select multiple)
-                    <select multiple value={assigneeIds} onChange={(event) => setAssigneeIds(Array.from(event.target.selectedOptions, (option) => option.value))} style={{ minHeight: 88, border: "1px solid #cbd5e1", borderRadius: 7, padding: 6, background: "#fff" }}>
+                    Task weight (optional)
+                    <input type="number" min="0.01" max="1000" step="0.01" value={weight} onChange={(event) => setWeight(event.target.value)} placeholder="Equal weight when blank" style={{ border: "1px solid #cbd5e1", borderRadius: 7, padding: 9 }} />
+                </label>
+                <label style={{ display: "grid", gap: 5, fontSize: 12, color: "#475569" }}>
+                    Approved student (one assignee)
+                    <select value={assigneeId} onChange={(event) => setAssigneeId(event.target.value)} required style={{ minHeight: 42, border: "1px solid #cbd5e1", borderRadius: 7, padding: 6, background: "#fff" }}>
+                        <option value="">Select one student</option>
                         {students.map((student) => <option key={student.studentId} value={student.studentId}>{student.studentName}</option>)}
                     </select>
                 </label>
@@ -136,7 +159,7 @@ export default function LecturerTaskManagementPanel({ topicId, milestones = [] }
                     <textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} rows={2} style={{ border: "1px solid #cbd5e1", borderRadius: 7, padding: 9 }} />
                 </label>
                 <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                    <span style={{ fontSize: 12, color: "#64748b" }}>The first selected student is set as the main assignee.</span>
+                    <span style={{ fontSize: 12, color: "#64748b" }}>Each task has exactly one primary assignee.</span>
                     <button type="submit" disabled={saving || !milestones.length || !students.length} style={{ border: 0, borderRadius: 7, padding: "9px 14px", background: "#1d4ed8", color: "#fff", cursor: "pointer" }}>{saving ? "Creating..." : "Create task"}</button>
                 </div>
             </form>
@@ -154,8 +177,12 @@ export default function LecturerTaskManagementPanel({ topicId, milestones = [] }
                                         <article key={task.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", border: "1px solid #e2e8f0", borderRadius: 9, padding: 12 }}>
                                             <div>
                                                 <strong style={{ color: "#0f172a" }}>{task.title}</strong>
-                                                <div style={{ color: "#64748b", fontSize: 12, marginTop: 4 }}>{statusLabel(task.status)} · {task.completionPercent}% · {task.assignees?.map((x) => x.studentName).join(", ")}</div>
+                                                <div style={{ color: "#64748b", fontSize: 12, marginTop: 4 }}>{statusLabel(task.status)} · {task.completionPercent}% · Weight: {task.weight ?? "Equal"} · {task.assignees?.map((x) => x.studentName).join(", ")}</div>
+                                                {task.blockedReason && <div style={{ color: "#b91c1c", fontSize: 12, marginTop: 4 }}>Blocked reason: {task.blockedReason}</div>}
                                             </div>
+                                            {((task.status === 5 || task.status === "Blocked") ? (
+                                                <button type="button" disabled={busyTaskId === task.id} onClick={() => handleUnblock(task)} style={{ border: 0, borderRadius: 7, background: "#1d4ed8", color: "#fff", padding: "7px 10px", cursor: "pointer" }}>Reopen task</button>
+                                            ) : null)}
                                             {(task.status === 2 || task.status === "SubmittedForReview") && (
                                                 <div style={{ display: "flex", gap: 8 }}>
                                                     <button type="button" disabled={busyTaskId === task.id} onClick={() => handleReview(task, false)} style={{ border: "1px solid #cbd5e1", borderRadius: 7, background: "#fff", padding: "7px 10px", cursor: "pointer" }}>Request revision</button>
