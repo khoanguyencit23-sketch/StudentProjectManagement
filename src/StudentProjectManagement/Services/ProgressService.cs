@@ -41,7 +41,9 @@ public sealed class ProgressService : IProgressService
         if (!task.Assignees.Any(x => x.IsMainAssignee)) throw new ArgumentException("At least one main assignee is required.");
         db.ProjectTasks.Add(task);
         AddHistory(task.Id, "TaskCreated", null, $"{task.Title}|{task.Deadline:O}|{string.Join(",", task.Assignees.Select(x => x.StudentId))}");
-        await db.SaveChangesAsync(ct); return Map(task);
+        await db.SaveChangesAsync(ct);
+        await RecalculateMilestone(milestoneId, ct);
+        return Map(task);
     }
 
     public async Task<TaskDto> UpdateTaskAsync(Guid taskId, UpdateTaskRequest request, CancellationToken ct)
@@ -98,10 +100,27 @@ public sealed class ProgressService : IProgressService
             throw new InvalidOperationException("Only tasks submitted for review can be approved or returned for revision.");
         if (request.Approve && task.Assignees.Count == 0) throw new InvalidOperationException("Task has no assignees.");
         if (!request.Approve && string.IsNullOrWhiteSpace(request.Comment)) throw new ArgumentException("A comment is required when requesting revision.");
-        var old = task.Status.ToString(); task.Status = request.Approve ? ProgressTaskStatus.Completed : ProgressTaskStatus.RevisionRequired;
-        if (request.Approve) task.CompletionPercent = 100;
+        var old = task.Status.ToString();
+        task.Status = request.Approve ? ProgressTaskStatus.Completed : ProgressTaskStatus.RevisionRequired;
+        if (request.Approve)
+        {
+            task.CompletionPercent = 100;
+        }
+        else
+        {
+            var feedback = new TaskFeedback
+            {
+                TaskId = task.Id,
+                AuthorId = UserId,
+                Content = request.Comment!.Trim()
+            };
+            db.TaskFeedbacks.Add(feedback);
+        }
+
         AddHistory(task.Id, request.Approve ? "TaskCompleted" : "RevisionRequired", old, $"{task.Status}: {request.Comment}");
-        await SaveWithConcurrency(ct); await RecalculateMilestone(task.MilestoneId, ct); return Map(task);
+        await SaveWithConcurrency(ct);
+        await RecalculateMilestone(task.MilestoneId, ct);
+        return Map(task);
     }
 
     public async Task<ProjectProgressDto> GetProgressAsync(Guid topicId, CancellationToken ct)
@@ -162,10 +181,55 @@ public sealed class ProgressService : IProgressService
     private async Task EnsureApprovedMembers(Guid topicId, List<Guid> ids, CancellationToken ct) { if (ids.Count == 0 || (await db.TopicRegistrations.Where(x => x.TopicId == topicId && x.Status == RegistrationStatus.Approved && ids.Contains(x.StudentId)).Select(x => x.StudentId).Distinct().CountAsync(ct)) != ids.Distinct().Count()) throw new ArgumentException("Every assignee must be an approved student registered for this topic."); }
     private void EnsureAssigned(ProjectTask task) { if (!task.Assignees.Any(x => x.StudentId == UserId)) throw new UnauthorizedAccessException("Only an assigned member may update this task."); }
     private bool CanSeeTask(ProjectTask task) => IsAdmin || task.Milestone?.Topic?.SupervisorId == UserId || task.Assignees.Any(x => x.StudentId == UserId);
-    private void ValidateTaskInput(string title, DateTimeOffset deadline, List<TaskAssigneeRequest> assignees) { if (string.IsNullOrWhiteSpace(title) || title.Length > 250) throw new ArgumentException("Task title is required and must not exceed 250 characters."); if (deadline <= clock.GetUtcNow()) throw new ArgumentException("Deadline must be in the future."); if (assignees is null || assignees.Count == 0 || !assignees.Any(x => x.IsMainAssignee)) throw new ArgumentException("At least one assignee and one main assignee are required."); }
+    private void ValidateTaskInput(string title, DateTimeOffset deadline, List<TaskAssigneeRequest> assignees)
+    {
+        if (string.IsNullOrWhiteSpace(title) || title.Length > 250)
+            throw new ArgumentException("Task title is required and must not exceed 250 characters.");
+
+        if (deadline <= clock.GetUtcNow())
+            throw new ArgumentException("Deadline must be in the future.");
+
+        if (assignees is null || assignees.Count == 0)
+            throw new ArgumentException("At least one assignee is required.");
+
+        if (assignees.Any(x => x.StudentId == Guid.Empty))
+            throw new ArgumentException("Every assignee must have a valid student ID.");
+
+        if (assignees.Select(x => x.StudentId).Distinct().Count() != assignees.Count)
+            throw new ArgumentException("A student may only be assigned to a task once.");
+
+        if (assignees.Count(x => x.IsMainAssignee) != 1)
+            throw new ArgumentException("Exactly one main assignee is required.");
+    }
     private void AddHistory(Guid taskId, string action, string? oldValue, string? newValue) => db.ProgressHistories.Add(new ProgressHistory { TaskId=taskId, ActorId=UserId, Action=action, PreviousValue=oldValue, NewValue=newValue });
     private async Task SaveWithConcurrency(CancellationToken ct) { try { await db.SaveChangesAsync(ct); } catch (DbUpdateConcurrencyException) { throw new InvalidOperationException("This task was changed by another user. Reload the task and retry your update."); } }
     private async Task RecalculateMilestone(Guid milestoneId, CancellationToken ct) { var m = await db.Milestones.Include(x => x.Tasks).FirstAsync(x => x.Id == milestoneId, ct); m.Status = m.Tasks.Count > 0 && m.Tasks.All(x => x.Status == ProgressTaskStatus.Completed) ? MilestoneProgressStatus.Completed : m.Tasks.Any(x => x.Status != ProgressTaskStatus.ToDo) ? MilestoneProgressStatus.InProgress : MilestoneProgressStatus.Planned; await db.SaveChangesAsync(ct); }
-    private TaskDto Map(ProjectTask t) => new() { Id=t.Id, MilestoneId=t.MilestoneId, Title=t.Title, Description=t.Description, Deadline=t.Deadline, Status=t.Deadline <= clock.GetUtcNow() && t.Status != ProgressTaskStatus.Completed ? ProgressTaskStatus.Overdue : t.Status, IsOverdue=t.Deadline <= clock.GetUtcNow() && t.Status != ProgressTaskStatus.Completed, CompletionPercent=t.CompletionPercent, Result=t.Result, EvidenceUrl=t.EvidenceUrl, RowVersion=Convert.ToBase64String(t.RowVersion), Assignees=t.Assignees.Select(a => new TaskAssigneeDto { StudentId=a.StudentId, StudentName=a.Student?.FullName ?? string.Empty, IsMainAssignee=a.IsMainAssignee }).ToList() };
+    private TaskDto Map(ProjectTask t)
+    {
+        var isOverdue = t.Deadline <= clock.GetUtcNow() && t.Status != ProgressTaskStatus.Completed;
+
+        return new TaskDto
+        {
+            Id = t.Id,
+            MilestoneId = t.MilestoneId,
+            Title = t.Title,
+            Description = t.Description,
+            Deadline = t.Deadline,
+            // Keep the workflow state intact; lateness is represented separately by IsOverdue.
+            Status = t.Status,
+            IsOverdue = isOverdue,
+            CompletionPercent = t.CompletionPercent,
+            Result = t.Result,
+            EvidenceUrl = t.EvidenceUrl,
+            BlockedReason = t.BlockedReason,
+            RowVersion = Convert.ToBase64String(t.RowVersion),
+            Assignees = t.Assignees.Select(a => new TaskAssigneeDto
+            {
+                StudentId = a.StudentId,
+                StudentName = a.Student?.FullName ?? string.Empty,
+                IsMainAssignee = a.IsMainAssignee
+            }).ToList()
+        };
+    }
     private static TaskFeedbackDto Map(TaskFeedback f) => new() { Id=f.Id, TaskId=f.TaskId, AuthorId=f.AuthorId, Content=f.Content, CreatedAt=f.CreatedAt };
 }
