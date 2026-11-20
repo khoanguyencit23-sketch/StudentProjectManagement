@@ -172,6 +172,34 @@ public sealed class ProgressServiceBusinessRuleTests
     }
 
     [Fact]
+    public async Task UpdateProgressAsync_ShouldRejectMissingRowVersion()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db, Now.AddDays(3));
+        var task = await AddTaskAsync(db, seed);
+        var service = new ProgressService(db, MockUser(seed.StudentId, "Student"), new FixedTimeProvider(Now));
+        var request = ProgressRequest(task);
+        request.RowVersion = "";
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.UpdateProgressAsync(task.Id, request, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task UpdateProgressAsync_ShouldRejectMalformedRowVersion()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db, Now.AddDays(3));
+        var task = await AddTaskAsync(db, seed);
+        var service = new ProgressService(db, MockUser(seed.StudentId, "Student"), new FixedTimeProvider(Now));
+        var request = ProgressRequest(task);
+        request.RowVersion = "not-base64";
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.UpdateProgressAsync(task.Id, request, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task UpdateProgressAsync_ShouldRejectStudentWhoIsNotAssignedToTask()
     {
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
@@ -219,6 +247,30 @@ public sealed class ProgressServiceBusinessRuleTests
             .Where(x => x.TaskId == task.Id)
             .Select(x => x.Action)
             .SingleAsync());
+    }
+
+    [Fact]
+    public async Task SubmitForReviewAsync_ShouldRejectDuplicateSubmission()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db, Now.AddDays(3));
+        var task = await AddTaskAsync(db, seed, ProgressTaskStatus.SubmittedForReview, 100);
+        var service = new ProgressService(db, MockUser(seed.StudentId, "Student"), new FixedTimeProvider(Now));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.SubmitForReviewAsync(task.Id, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task SubmitForReviewAsync_ShouldRejectTaskWithInvalidCompletionAboveOneHundred()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db, Now.AddDays(3));
+        var task = await AddTaskAsync(db, seed, ProgressTaskStatus.InProgress, 101);
+        var service = new ProgressService(db, MockUser(seed.StudentId, "Student"), new FixedTimeProvider(Now));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.SubmitForReviewAsync(task.Id, CancellationToken.None));
     }
 
     [Fact]
