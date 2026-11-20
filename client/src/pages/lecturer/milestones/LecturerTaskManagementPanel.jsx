@@ -4,9 +4,9 @@ import { progressApi, topicApi } from "../../../services/api";
 const unwrap = (response) => response?.data?.data ?? response?.data ?? null;
 const statusLabel = (status) => ({
     0: "To do", 1: "In progress", 2: "Submitted for review",
-    3: "Revision required", 4: "Completed", 5: "Blocked", 6: "Overdue",
+    3: "Revision required", 4: "Completed", 5: "Blocked", 6: "Overdue", 7: "Uncomplete",
     ToDo: "To do", InProgress: "In progress", SubmittedForReview: "Submitted for review",
-    RevisionRequired: "Revision required", Completed: "Completed", Blocked: "Blocked", Overdue: "Overdue",
+    RevisionRequired: "Revision required", Completed: "Completed", Blocked: "Blocked", Overdue: "Overdue", Uncomplete: "Uncomplete",
 }[status] ?? String(status));
 
 export default function LecturerTaskManagementPanel({ topicId, milestones = [] }) {
@@ -97,6 +97,23 @@ export default function LecturerTaskManagementPanel({ topicId, milestones = [] }
         }
     };
 
+    const handleMarkUncomplete = async (task) => {
+        const reason = window.prompt("Why is this task Uncomplete? The reason is required.");
+        if (!reason || !reason.trim()) return;
+        setBusyTaskId(task.id);
+        setError("");
+        setMessage("");
+        try {
+            await progressApi.markTaskUncomplete(task.id, { reason: reason.trim() });
+            setMessage("Task marked Uncomplete.");
+            await loadData();
+        } catch (requestError) {
+            setError(requestError.response?.data?.message || "Unable to mark task Uncomplete.");
+        } finally {
+            setBusyTaskId("");
+        }
+    };
+
     const handleUnblock = async (task) => {
         setBusyTaskId(task.id);
         setError("");
@@ -119,7 +136,7 @@ export default function LecturerTaskManagementPanel({ topicId, milestones = [] }
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                 <div>
                     <h2 style={{ margin: 0, color: "#0f172a", fontSize: 20 }}>Task & Progress Management</h2>
-                    <p style={{ margin: "6px 0 0", color: "#64748b", fontSize: 13 }}>Assign work to approved team members, monitor progress and review submitted tasks.</p>
+                    <p style={{ margin: "6px 0 0", color: "#64748b", fontSize: 13 }}>Assign work, monitor weighted progress, reopen blocked tasks and record Uncomplete decisions.</p>
                 </div>
                 <button type="button" onClick={loadData} disabled={loading} style={{ border: "1px solid #cbd5e1", borderRadius: 8, padding: "8px 12px", background: "#fff", cursor: "pointer" }}>Refresh</button>
             </div>
@@ -164,6 +181,13 @@ export default function LecturerTaskManagementPanel({ topicId, milestones = [] }
                 </div>
             </form>
 
+            {!loading && progress && (
+                <div style={{ display: "flex", gap: 18, flexWrap: "wrap", marginTop: 12, color: "#334155", fontSize: 13 }}>
+                    <span>Weighted group progress: <strong>{progress.completionPercent ?? 0}%</strong></span>
+                    <span>Group Completion Score: <strong>{progress.groupCompletionScore ?? 100}/100</strong></span>
+                    <span>Uncomplete tasks: <strong>{progress.uncompleteTaskCount ?? 0}</strong></span>
+                </div>
+            )}
             {loading ? <p style={{ color: "#64748b" }}>Loading tasks...</p> : tasks.length === 0 ? (
                 <p style={{ color: "#64748b", marginBottom: 0 }}>No milestones or tasks are available for this project yet.</p>
             ) : (
@@ -179,7 +203,11 @@ export default function LecturerTaskManagementPanel({ topicId, milestones = [] }
                                                 <strong style={{ color: "#0f172a" }}>{task.title}</strong>
                                                 <div style={{ color: "#64748b", fontSize: 12, marginTop: 4 }}>{statusLabel(task.status)} · {task.completionPercent}% · Weight: {task.weight ?? "Equal"} · {task.assignees?.map((x) => x.studentName).join(", ")}</div>
                                                 {task.blockedReason && <div style={{ color: "#b91c1c", fontSize: 12, marginTop: 4 }}>Blocked reason: {task.blockedReason}</div>}
+                                                {task.uncompleteReason && <div style={{ color: "#b91c1c", fontSize: 12, marginTop: 4 }}>Uncomplete reason: {task.uncompleteReason}</div>}
                                             </div>
+                                            {((task.status === 7 || task.status === "Uncomplete") ? null : (
+                                                <button type="button" disabled={busyTaskId === task.id || task.status === 5 || task.status === "Blocked"} onClick={() => handleMarkUncomplete(task)} style={{ border: "1px solid #b91c1c", borderRadius: 7, background: "#fff", color: "#b91c1c", padding: "7px 10px", cursor: "pointer" }}>Mark Uncomplete</button>
+                                            ))}
                                             {((task.status === 5 || task.status === "Blocked") ? (
                                                 <button type="button" disabled={busyTaskId === task.id} onClick={() => handleUnblock(task)} style={{ border: 0, borderRadius: 7, background: "#1d4ed8", color: "#fff", padding: "7px 10px", cursor: "pointer" }}>Reopen task</button>
                                             ) : null)}
