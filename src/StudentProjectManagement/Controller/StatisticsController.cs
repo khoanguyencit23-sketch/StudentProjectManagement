@@ -22,23 +22,23 @@ public sealed class StatisticsController : BaseApiController
 
     [HttpGet("dashboard")]
     [Authorize(Roles = "Admin")]
-    public async Task<IActionResult> GetDashboardStats(CancellationToken cancellationToken)
+    public async Task<IActionResult> GetDashboardStats([FromQuery] StatisticsFilterRequest filter, CancellationToken cancellationToken)
     {
-        return await ExecuteAsync(() => _statisticsService.GetDashboardStatsAsync(cancellationToken));
+        return await ExecuteAsync(() => _statisticsService.GetDashboardStatsAsync(cancellationToken, filter));
     }
 
     [HttpGet("topics-summary")]
     [Authorize(Roles = "Admin")]
-    public async Task<IActionResult> GetTopicSummaries(CancellationToken cancellationToken)
+    public async Task<IActionResult> GetTopicSummaries([FromQuery] StatisticsFilterRequest filter, CancellationToken cancellationToken)
     {
-        return await ExecuteAsync(() => _statisticsService.GetTopicSummariesAsync(cancellationToken));
+        return await ExecuteAsync(() => _statisticsService.GetTopicSummariesAsync(cancellationToken, filter));
     }
 
     [HttpGet("report/pdf")]
     [Authorize(Roles = "Admin")]
-    public async Task<IActionResult> DownloadPdfReport(CancellationToken cancellationToken)
+    public async Task<IActionResult> DownloadPdfReport([FromQuery] StatisticsFilterRequest filter, CancellationToken cancellationToken)
     {
-        var pdfBytes = await _statisticsService.GeneratePdfReportAsync(cancellationToken);
+        var pdfBytes = await _statisticsService.GeneratePdfReportAsync(cancellationToken, filter);
         return File(pdfBytes, "application/pdf", $"SPM_Evaluation_Report_{DateTime.UtcNow:yyyyMMdd_HHmmss}.pdf");
     }
 
