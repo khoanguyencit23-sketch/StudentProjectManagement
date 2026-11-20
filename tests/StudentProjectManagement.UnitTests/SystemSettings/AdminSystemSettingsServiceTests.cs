@@ -41,6 +41,8 @@ public sealed class AdminSystemSettingsServiceTests
     public async Task UpdateAsync_PersistsSettingsAndWritesAuditLog()
     {
         await using var db = CreateContext();
+        db.SystemSettings.Add(new SystemSetting { Id = SystemSetting.SingletonId });
+        await db.SaveChangesAsync();
         var service = new AdminSystemSettingsService(db);
         var actorId = Guid.NewGuid();
         var request = new UpdateSystemSettingsRequest
