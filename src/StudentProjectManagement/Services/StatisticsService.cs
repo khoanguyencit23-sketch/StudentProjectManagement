@@ -23,12 +23,11 @@ public sealed class StatisticsService : IStatisticsService
         QuestPDF.Settings.UseSystemFonts = true;
     }
 
-    public async Task<DashboardStatsDto> GetDashboardStatsAsync(StatisticsFilterRequest? filter = null, CancellationToken cancellationToken = default)
+    public async Task<DashboardStatsDto> GetDashboardStatsAsync(CancellationToken cancellationToken = default, StatisticsFilterRequest? filter = null)
     {
         var now = _timeProvider.GetUtcNow();
         var topicIds = await FilteredTopicQuery(filter).Select(t => t.Id).ToListAsync(cancellationToken);
         var scopedTopics = _context.Topics.Where(t => topicIds.Contains(t.Id));
-        var topicIdsQuery = topicIds.AsQueryable();
 
         var totalTopics = topicIds.Count;
         var openTopics = await scopedTopics.CountAsync(t => t.Status == TopicStatus.OpenForRegistration, cancellationToken);
@@ -86,7 +85,7 @@ public sealed class StatisticsService : IStatisticsService
             AverageGrade = Math.Round(averageGrade, 2)
         };
     }
-    public async Task<IReadOnlyCollection<TopicSummaryDto>> GetTopicSummariesAsync(StatisticsFilterRequest? filter = null, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyCollection<TopicSummaryDto>> GetTopicSummariesAsync(CancellationToken cancellationToken = default, StatisticsFilterRequest? filter = null)
     {
         var topics = await FilteredTopicQuery(filter).ToListAsync(cancellationToken);
         var topicIds = topics.Select(t => t.Id).ToList();
@@ -129,10 +128,10 @@ public sealed class StatisticsService : IStatisticsService
             };
         }).ToList();
     }
-    public async Task<byte[]> GeneratePdfReportAsync(StatisticsFilterRequest? filter = null, CancellationToken cancellationToken = default)
+    public async Task<byte[]> GeneratePdfReportAsync(CancellationToken cancellationToken = default, StatisticsFilterRequest? filter = null)
     {
-        var stats = await GetDashboardStatsAsync(filter, cancellationToken);
-        var topicSummaries = await GetTopicSummariesAsync(filter, cancellationToken);
+        var stats = await GetDashboardStatsAsync(cancellationToken, filter);
+        var topicSummaries = await GetTopicSummariesAsync(cancellationToken, filter);
         var topicIds = await FilteredTopicQuery(filter).Select(t => t.Id).ToListAsync(cancellationToken);
 
         var committees = await _context.DefenseCommittees
