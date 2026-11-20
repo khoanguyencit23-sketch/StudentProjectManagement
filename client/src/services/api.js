@@ -174,6 +174,12 @@ export const departmentApi = {
     deleteDepartment: (id) => api.delete(`/api/v1/Department/${id}`),
 };
 
+// ==================== SYSTEM SETTINGS API ====================
+export const systemSettingsApi = {
+    get: () => api.get("/api/v1/AdminSystemSettings"),
+    update: (data) => api.put("/api/v1/AdminSystemSettings", data),
+};
+
 // ==================== ADMIN API ====================
 export const accountApi = {
     getMe: () => api.get("/api/v1/Account/me"),
