@@ -68,6 +68,14 @@ public sealed class GradingController : BaseApiController
         return await ExecuteAsync(() => _gradingService.GetGradeByRegistrationAsync(registrationId, cancellationToken));
     }
 
+    [HttpGet("registrations/{registrationId:guid}/final")]
+    public async Task<IActionResult> GetFinalGradeByRegistration(
+        Guid registrationId,
+        CancellationToken cancellationToken)
+    {
+        return await ExecuteAsync(() => _gradingService.GetFinalGradeByRegistrationAsync(registrationId, cancellationToken));
+    }
+
     [HttpGet("topics/{topicId:guid}")]
     [Authorize(Roles = "Lecturer,Admin")]
     public async Task<IActionResult> GetGradesByTopic(

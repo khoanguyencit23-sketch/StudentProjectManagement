@@ -162,6 +162,59 @@ public sealed class GradingService : IGradingService
         return grades.Select(MapGradeToDto).ToList();
     }
 
+    public async Task<FinalGradeSummaryDto> GetFinalGradeByRegistrationAsync(
+        Guid topicRegistrationId,
+        CancellationToken cancellationToken = default)
+    {
+        var registration = await _context.TopicRegistrations
+            .Include(r => r.Student)
+            .Include(r => r.Topic)
+            .FirstOrDefaultAsync(r => r.Id == topicRegistrationId, cancellationToken)
+            ?? throw new KeyNotFoundException($"TopicRegistration '{topicRegistrationId}' was not found.");
+
+        var currentUserId = _currentUserService.UserId;
+        var isStudentOwner = registration.StudentId == currentUserId;
+        var isSupervisor = registration.Topic?.SupervisorId == currentUserId;
+        var isAdmin = IsAdmin;
+        var isCouncilMember = await _context.DefenseSlots
+            .AnyAsync(s => s.TopicRegistrationId == topicRegistrationId &&
+                           s.Committee != null &&
+                           s.Committee.Members.Any(m => m.LecturerId == currentUserId),
+                      cancellationToken);
+
+        if (!isAdmin && !isStudentOwner && !isSupervisor && !isCouncilMember)
+            throw new UnauthorizedAccessException("You do not have permission to view the final grade.");
+
+        var grades = await _context.Grades
+            .Include(g => g.Grader)
+            .AsNoTracking()
+            .Where(g => g.TopicRegistrationId == topicRegistrationId && g.IsLocked)
+            .ToListAsync(cancellationToken);
+
+        var supervisorGrade = grades.FirstOrDefault(g =>
+            g.GradedBy == registration.Topic!.SupervisorId &&
+            string.Equals(g.EvaluationType, "Supervisor", StringComparison.OrdinalIgnoreCase));
+        var chairmanGrade = grades.FirstOrDefault(g =>
+            string.Equals(g.EvaluationType, "Chairman", StringComparison.OrdinalIgnoreCase));
+        var reviewerGrade = grades.FirstOrDefault(g =>
+            string.Equals(g.EvaluationType, "Reviewer", StringComparison.OrdinalIgnoreCase));
+
+        var hasAllGrades = supervisorGrade != null && chairmanGrade != null && reviewerGrade != null;
+        return new FinalGradeSummaryDto
+        {
+            TopicRegistrationId = topicRegistrationId,
+            StudentName = registration.Student?.FullName ?? string.Empty,
+            TopicTitle = registration.Topic?.Title ?? string.Empty,
+            IsComplete = hasAllGrades,
+            ChairmanScore = chairmanGrade?.TotalScore,
+            ReviewerScore = reviewerGrade?.TotalScore,
+            SupervisorScore = supervisorGrade?.TotalScore,
+            FinalScore = hasAllGrades
+                ? Math.Round((supervisorGrade!.TotalScore + chairmanGrade!.TotalScore + reviewerGrade!.TotalScore) / 3d, 2)
+                : null
+        };
+    }
+
     public async Task<GradeDto> CreateGradeAsync(
         CreateGradeRequest request,
         CancellationToken cancellationToken = default)
@@ -209,18 +262,27 @@ public sealed class GradingService : IGradingService
         if (existingGrade)
             throw new InvalidOperationException("This evaluator has already submitted a grade for this registration. Use update instead.");
 
+        // Role is derived from trusted server-side assignments, never from client input.
         string evalType;
-        if (!string.IsNullOrWhiteSpace(request.EvaluationType))
-        {
-            evalType = request.EvaluationType.Trim();
-        }
-        else if (isSupervisor)
+        if (isSupervisor)
         {
             evalType = "Supervisor";
         }
         else if (isCouncilMember)
         {
-            evalType = "CouncilMember";
+            var assignedRole = await _context.DefenseSlots
+                .Where(s => s.TopicRegistrationId == registration.Id && s.Committee != null)
+                .SelectMany(s => s.Committee!.Members)
+                .Where(m => m.LecturerId == currentUserId)
+                .Select(m => m.MemberRole)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            evalType = assignedRole?.Trim() switch
+            {
+                var role when string.Equals(role, "Chairman", StringComparison.OrdinalIgnoreCase) => "Chairman",
+                var role when string.Equals(role, "Reviewer", StringComparison.OrdinalIgnoreCase) => "Reviewer",
+                _ => "CouncilMember" // Backward compatibility with existing committees.
+            };
         }
         else
         {
