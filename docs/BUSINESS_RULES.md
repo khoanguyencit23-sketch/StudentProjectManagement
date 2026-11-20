@@ -117,3 +117,24 @@ The following overlay records the additional edge cases being addressed in `fix/
 | DEF-EDGE-02 | Committee roles are exactly Chairman, Reviewer and the Topic's Supervisor. | Implemented at slot assignment; verify committee lifecycle and runtime tests. |
 | REP-EDGE-01 | Admin statistics/report filters are consistent across academicYear, semester, defenseDate, supervisorId, topicId and categoryId. | Implemented for Dashboard, Topic Summary and PDF; XLSX/CSV and export history remain outstanding. |
 | GRADE-EDGE-01 | Official grade is one 0–100 total per evaluator; the completed average uses the three locked roles and Pass requires >40. | Implemented for current single-student registration structure. Group per-student and Absent results remain outstanding. |
+
+
+## 8. Group Management and Supervisor Assignment (GROUP / ASSIGN)
+
+The current hardening increment introduces the Group aggregate and invitation membership foundation. This does **not** mean Group-based TopicRegistration or SupervisorAssignment is complete.
+
+| ID | Business rule | Status |
+|---|---|---|
+| BR-GROUP-01 | A Group has one designated Leader and membership records distinguish Leader from Member. | Enforced in Group entities and create-group service |
+| BR-GROUP-02 | A new group is created with its Leader as the initial Joined member. | Enforced |
+| BR-GROUP-03 | Only an active, approved, email-verified Student account may create a group, invite members, or respond to an invitation. | Enforced in service |
+| BR-GROUP-04 | Only the current Leader may invite or remove members. The invited Student alone may accept or decline an invitation. | Enforced in service and API role policy |
+| BR-GROUP-05 | Invitation lifecycle distinguishes Invited, Joined, Declined and Removed. | Enforced |
+| BR-GROUP-06 | A Student may join only one active group. Serializable service transactions and a filtered unique SQL Server index protect the invariant. | Enforced at service and database layers; concurrency integration test remains required |
+| BR-GROUP-07 | Only current joined members may view group details. | Enforced |
+| BR-GROUP-08 | A group must have at least two Joined members before Topic registration; one active registration per group; registration cancellation belongs to Leader. | Not implemented; TopicRegistration is still single-Student and has no GroupId |
+| BR-ASSIGN-01 | Admin approval creates a SupervisorAssignment in PendingAcceptance; the assigned Lecturer must Accept before Topic closes. | Not implemented |
+| BR-ASSIGN-02 | Cancelling an unaccepted SupervisorAssignment restores the Topic to its open/published state and preserves the assignment audit history. | Not implemented |
+| BR-ASSIGN-03 | Replacing an accepted SupervisorAssignment must use an explicit audited reassignment process; changing Topic.SupervisorId alone is not the assignment lifecycle. | Not implemented |
+
+Group invitation and membership changes write AuditLog events. Group migration is `20261121150000_AddStudentGroups`. Existing single-Student TopicRegistration rows are unchanged by this increment.

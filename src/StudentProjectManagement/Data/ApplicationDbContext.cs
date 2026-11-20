@@ -27,6 +27,9 @@ public sealed class ApplicationDbContext : DbContext
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
 
+    public DbSet<StudentGroup> StudentGroups => Set<StudentGroup>();
+    public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
+
     public DbSet<Topic> Topics => Set<Topic>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<TopicCategory> TopicCategories => Set<TopicCategory>();

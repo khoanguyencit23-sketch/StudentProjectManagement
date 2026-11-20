@@ -803,6 +803,30 @@ namespace StudentProjectManagement.Data.Migrations
                     b.Navigation("Topic");
                 });
 
+            modelBuilder.Entity("StudentProjectManagement.Models.StudentGroup", b =>
+                {
+                    b.HasOne("StudentProjectManagement.Models.User", "Leader")
+                        .WithMany().HasForeignKey("LeaderId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.Navigation("Leader");
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.GroupMember", b =>
+                {
+                    b.HasOne("StudentProjectManagement.Models.StudentGroup", "Group")
+                        .WithMany("Members").HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("StudentProjectManagement.Models.User", "Student")
+                        .WithMany().HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("StudentProjectManagement.Models.User", "InvitedByStudent")
+                        .WithMany().HasForeignKey("InvitedByStudentId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.Navigation("Group");
+                    b.Navigation("Student");
+                    b.Navigation("InvitedByStudent");
+                });
+
             modelBuilder.Entity("StudentProjectManagement.Models.ProjectTask", b =>
                 {
                     b.HasOne("StudentProjectManagement.Models.Milestone", "Milestone")
@@ -891,6 +915,11 @@ namespace StudentProjectManagement.Data.Migrations
                 {
                     b.Navigation("Submissions");
                     b.Navigation("Tasks");
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.StudentGroup", b =>
+                {
+                    b.Navigation("Members");
                 });
 
             modelBuilder.Entity("StudentProjectManagement.Models.Category", b =>
@@ -1197,6 +1226,45 @@ namespace StudentProjectManagement.Data.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("SystemSettings", (string)null);
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.StudentGroup", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("CreatedBy").HasColumnType("uniqueidentifier");
+                    b.Property<bool>("IsDeleted").HasColumnType("bit");
+                    b.Property<Guid>("LeaderId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("Name").IsRequired().HasMaxLength(120).HasColumnType("nvarchar(120)");
+                    b.Property<string>("Status").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
+                    b.Property<DateTimeOffset?>("UpdatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("UpdatedBy").HasColumnType("uniqueidentifier");
+                    b.HasKey("Id");
+                    b.HasIndex("LeaderId");
+                    b.ToTable("StudentGroups", (string)null);
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.GroupMember", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("CreatedBy").HasColumnType("uniqueidentifier");
+                    b.Property<bool>("IsDeleted").HasColumnType("bit");
+                    b.Property<Guid>("GroupId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("InvitationStatus").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
+                    b.Property<DateTimeOffset>("InvitedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid>("InvitedByStudentId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("MemberRole").IsRequired().HasMaxLength(20).HasColumnType("nvarchar(20)");
+                    b.Property<DateTimeOffset?>("RespondedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid>("StudentId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTimeOffset?>("UpdatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("UpdatedBy").HasColumnType("uniqueidentifier");
+                    b.HasKey("Id");
+                    b.HasIndex("GroupId", "StudentId").IsUnique().HasFilter("[IsDeleted] = 0");
+                    b.HasIndex("StudentId").IsUnique().HasFilter("[InvitationStatus] = 'Joined' AND [IsDeleted] = 0");
+                    b.HasIndex("StudentId", "InvitationStatus");
+                    b.HasIndex("InvitedByStudentId");
+                    b.ToTable("GroupMembers", (string)null);
                 });
 
             modelBuilder.Entity("StudentProjectManagement.Models.Category", b =>
