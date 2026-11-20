@@ -78,6 +78,16 @@ function AdminTopics() {
         }
     }, []);
 
+    const loadSupervisors = useCallback(async () => {
+        try {
+            const res = await topicApi.getSupervisors();
+            const items = res.data?.data || res.data || [];
+            if (Array.isArray(items)) setSupervisors(items);
+        } catch {
+            setSupervisors([]);
+        }
+    }, []);
+
     useEffect(() => {
         loadTopics();
     }, [loadTopics]);
@@ -90,15 +100,6 @@ function AdminTopics() {
         loadSupervisors();
     }, [loadSupervisors]);
 
-    const loadSupervisors = useCallback(async () => {
-        try {
-            const res = await topicApi.getSupervisors();
-            const items = res.data?.data || res.data || [];
-            if (Array.isArray(items)) setSupervisors(items);
-        } catch {
-            setSupervisors([]);
-        }
-    }, []);
     const filteredTopics = useMemo(() => {
         const keyword = search.toLowerCase();
 
