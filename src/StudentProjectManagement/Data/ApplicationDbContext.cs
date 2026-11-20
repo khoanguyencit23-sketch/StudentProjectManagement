@@ -25,6 +25,7 @@ public sealed class ApplicationDbContext : DbContext
     public DbSet<UserExternalLogin> UserExternalLogins => Set<UserExternalLogin>();
     public DbSet<AccountApprovalHistory> AccountApprovalHistories => Set<AccountApprovalHistory>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
 
     public DbSet<Topic> Topics => Set<Topic>();
     public DbSet<TopicRegistration> TopicRegistrations => Set<TopicRegistration>();
