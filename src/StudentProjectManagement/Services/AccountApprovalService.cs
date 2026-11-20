@@ -131,6 +131,38 @@ public sealed class AccountApprovalService : IAccountApprovalService
         return MapMe(user);
     }
 
+    public async Task<MyAccountDto> UpdateMyProfileAsync(
+        Guid userId,
+        UpdateMyProfileRequest request,
+        string? ip,
+        string? agent,
+        CancellationToken ct = default)
+    {
+        var user = await _db.Users.Include(x => x.University)
+            .SingleOrDefaultAsync(x => x.Id == userId, ct)
+            ?? throw new KeyNotFoundException("Account not found.");
+
+        var fullName = request.FullName?.Trim() ?? string.Empty;
+        if (fullName.Length is < 2 or > 150)
+            throw new ArgumentException("Full name must contain 2-150 characters.");
+
+        var department = request.Department?.Trim();
+        if (department?.Length > 100)
+            throw new ArgumentException("Department cannot exceed 100 characters.");
+
+        var before = new { user.FullName, user.Department };
+        user.FullName = fullName;
+        user.Department = string.IsNullOrWhiteSpace(department) ? null : department;
+
+        AddAudit(userId, "ACCOUNT_PROFILE_UPDATED", user.Id,
+            before,
+            new { user.FullName, user.Department },
+            ip, agent);
+
+        await _db.SaveChangesAsync(ct);
+        return MapMe(user);
+    }
+
     public async Task<MyAccountDto> ResubmitAsync(Guid userId, ResubmitAccountRequest request, CancellationToken ct = default)
     {
         var user = await _db.Users.SingleOrDefaultAsync(x => x.Id == userId, ct)
