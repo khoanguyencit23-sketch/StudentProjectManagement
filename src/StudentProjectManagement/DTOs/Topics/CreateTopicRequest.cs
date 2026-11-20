@@ -21,4 +21,6 @@ public sealed class CreateTopicRequest
 
     [Range(1, 100, ErrorMessage = "MaxSlots must be between 1 and 100.")]
     public int MaxSlots { get; set; } = 1;
+
+    public List<Guid> CategoryIds { get; set; } = new();
 }
