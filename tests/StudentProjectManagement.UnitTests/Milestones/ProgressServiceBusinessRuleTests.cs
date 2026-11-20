@@ -173,6 +173,61 @@ public sealed class ProgressServiceBusinessRuleTests
     }
 
     [Fact]
+    public async Task UpdateProgressAsync_ShouldNotAllowAssignedStudentToReopenBlockedTask()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db, Now.AddDays(3));
+        var task = await AddTaskAsync(db, seed, status: ProgressTaskStatus.Blocked);
+        task.BlockedReason = "Waiting for API access";
+        await db.SaveChangesAsync();
+        var service = new ProgressService(db, MockUser(seed.StudentId, "Student"), new FixedTimeProvider(Now));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateProgressAsync(task.Id,
+                ProgressRequest(task, status: ProgressTaskStatus.InProgress, completionPercent: 30),
+                CancellationToken.None));
+
+        var persisted = await db.ProjectTasks.AsNoTracking().SingleAsync(x => x.Id == task.Id);
+        Assert.Equal(ProgressTaskStatus.Blocked, persisted.Status);
+        Assert.Equal("Waiting for API access", persisted.BlockedReason);
+    }
+
+    [Fact]
+    public async Task UnblockTaskAsync_ShouldAllowSupervisorAndRecordHistory()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db, Now.AddDays(3));
+        var task = await AddTaskAsync(db, seed, status: ProgressTaskStatus.Blocked);
+        task.BlockedReason = "Waiting for API access";
+        await db.SaveChangesAsync();
+        var service = new ProgressService(db, MockUser(seed.SupervisorId, "Lecturer"), new FixedTimeProvider(Now));
+
+        var result = await service.UnblockTaskAsync(task.Id, CancellationToken.None);
+
+        Assert.Equal(ProgressTaskStatus.InProgress, result.Status);
+        Assert.Null(result.BlockedReason);
+        Assert.Contains(await db.ProgressHistories.ToListAsync(), x => x.Action == "TaskUnblocked");
+    }
+
+    [Fact]
+    public async Task GetProgressAsync_ShouldUseConfiguredTaskWeights()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db, Now.AddDays(3));
+        var first = await AddTaskAsync(db, seed, completionPercent: 50);
+        first.Weight = 1m;
+        var second = await AddTaskAsync(db, seed, completionPercent: 100);
+        second.Weight = 3m;
+        await db.SaveChangesAsync();
+        var service = new ProgressService(db, MockUser(seed.SupervisorId, "Lecturer"), new FixedTimeProvider(Now));
+
+        var result = await service.GetProgressAsync(seed.TopicId, CancellationToken.None);
+
+        Assert.Equal(87.5m, result.CompletionPercent);
+        Assert.Equal(87.5m, Assert.Single(result.Milestones).CompletionPercent);
+    }
+
+    [Fact]
     public async Task UpdateProgressAsync_ShouldRejectMissingRowVersion()
     {
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
