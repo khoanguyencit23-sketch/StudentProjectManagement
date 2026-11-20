@@ -125,6 +125,18 @@ public sealed class RegistrationServiceTests
         Assert.Equal(5, challenge.FailedAttempts);
         Assert.NotNull(challenge.LockedUntil);
         Assert.NotNull(challenge.InvalidatedAt);
+
+        var verifyWhileLocked = await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.VerifyRegistrationOtpAsync(new VerifyRegistrationOtpRequest
+            {
+                FullName = "Test Student",
+                Email = "student@eiu.edu.vn",
+                UniversityId = UniversityId,
+                RequestedRole = "Student",
+                Password = "Student@12345",
+                Otp = generatedCode
+            }));
+        Assert.Contains("locked", verifyWhileLocked.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
