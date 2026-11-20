@@ -199,7 +199,7 @@ export const systemSettingsApi = {
 // ==================== ADMIN API ====================
 export const accountApi = {
     getMe: () => api.get("/api/v1/Account/me"),
-    updateMe: (data) => api.put("/api/v1/Account/me", data),
+    updateMe: (data) => api.patch("/api/v1/Account/me/profile", data),
     getMyHistory: () => api.get("/api/v1/Account/me/history"),
 };
 
