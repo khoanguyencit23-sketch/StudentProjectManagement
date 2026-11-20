@@ -25,5 +25,6 @@ public sealed class CreateTopicRequest
     /// <summary>Lecturer selected by Admin as the official topic supervisor.</summary>
     public Guid SupervisorId { get; set; }
 
+    [MinLength(1, ErrorMessage = "Select at least one active category.")]
     public List<Guid> CategoryIds { get; set; } = new();
 }
