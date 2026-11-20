@@ -224,7 +224,7 @@ public sealed class TopicServiceTests
 
         var mockUserService = new Mock<ICurrentUserService>();
         mockUserService.Setup(s => s.UserId).Returns(supervisorId);
-        mockUserService.Setup(s => s.Role).Returns("Lecturer");
+        mockUserService.Setup(s => s.Role).Returns("Admin");
 
         await using var context = CreateDbContext(mockUserService.Object);
 
