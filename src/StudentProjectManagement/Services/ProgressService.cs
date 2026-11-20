@@ -47,7 +47,7 @@ public sealed class ProgressService : IProgressService
     public async Task<TaskDto> UpdateTaskAsync(Guid taskId, UpdateTaskRequest request, CancellationToken ct)
     {
         var task = await LoadTask(taskId, ct); EnsureSupervisor(task.Milestone!.Topic!);
-        ValidateTaskInput(request.Title, request.Deadline, request.Assignees);
+        ValidateTaskInput(request.Title, request.Deadline, request.Assignees, request.Weight);
         await EnsureApprovedMembers(task.Milestone.TopicId, request.Assignees.Select(x => x.StudentId).Distinct().ToList(), ct);
         var previous = $"{task.Title}|{task.Description}|{task.Deadline:O}|{string.Join(",", task.Assignees.Select(x => x.StudentId))}";
         task.Title = request.Title.Trim(); task.Description = request.Description?.Trim(); task.Deadline = request.Deadline.ToUniversalTime(); task.Weight = request.Weight;
