@@ -7,7 +7,7 @@ using StudentProjectManagement.DTOs.Milestones;
 namespace StudentProjectManagement.Controller;
 
 /// <summary>Route: /api/v1/milestones (theo tên controller).</summary>
-[Authorize]
+[Authorize(Policy = "ApprovedAccount")]
 public sealed class MilestonesController : BaseApiController
 {
     private readonly IMilestoneService _milestoneService;

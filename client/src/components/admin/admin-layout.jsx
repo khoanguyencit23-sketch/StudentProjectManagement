@@ -24,6 +24,7 @@ function AdminLayout() {
         { path: "/admin/dashboard", icon: "▦", label: "Dashboard" },
         { path: "/admin/users", icon: "♙", label: "User Management" },
         { path: "/admin/accounts/pending", icon: "✓", label: "Pending Approvals" },
+        { path: "/admin/universities", icon: "🏫", label: "Universities" },
         { path: "/admin/topics", icon: "▤", label: "Topic Management" },
         { path: "/admin/projects", icon: "▣", label: "Project Management" },
         { path: "/admin/departments", icon: "⌂", label: "Departments" },

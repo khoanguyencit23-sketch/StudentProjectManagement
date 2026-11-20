@@ -7,7 +7,7 @@ using StudentProjectManagement.DTOs.Milestones;
 namespace StudentProjectManagement.Controller;
 
 /// <summary>Route: /api/v1/submissions (theo tên controller).</summary>
-[Authorize]
+[Authorize(Policy = "ApprovedAccount")]
 public sealed class SubmissionsController : BaseApiController
 {
     private readonly ISubmissionService _submissionService;

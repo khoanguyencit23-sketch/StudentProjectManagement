@@ -613,6 +613,7 @@ namespace StudentProjectManagement.Data.Migrations
                     b.Property<string>("RejectionReason").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
                     b.Property<DateTimeOffset?>("RefreshTokenExpiresAt").HasColumnType("datetimeoffset");
                     b.Property<string>("RefreshTokenHash").HasMaxLength(64).HasColumnType("nvarchar(64)");
+                    b.Property<Guid>("TokenVersion").HasColumnType("uniqueidentifier").HasDefaultValueSql("NEWID()");
                     b.Property<string>("RequestedRole").HasMaxLength(50).HasColumnType("nvarchar(50)");
                     b.Property<DateTimeOffset?>("UpdatedAt").HasColumnType("datetimeoffset");
                     b.Property<Guid?>("UpdatedBy").HasColumnType("uniqueidentifier");
@@ -869,7 +870,7 @@ namespace StudentProjectManagement.Data.Migrations
                     b.Property<Guid?>("UpdatedBy").HasColumnType("uniqueidentifier");
                     b.Property<Guid>("UniversityId").HasColumnType("uniqueidentifier");
                     b.HasKey("Id");
-                    b.HasIndex("NormalizedDomain").IsUnique();
+                    b.HasIndex("NormalizedDomain").IsUnique().HasFilter("[IsDeleted] = 0");
                     b.HasIndex("UniversityId");
                     b.ToTable("UniversityEmailDomains", (string)null);
                 });

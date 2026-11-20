@@ -93,6 +93,12 @@ export const universityApi = {
     getActive: () => api.get("/api/v1/Universities"),
 };
 
+export const universityAdminApi = {
+    getAll: () => api.get("/api/v1/Universities/manage"),
+    create: (data) => api.post("/api/v1/Universities", data),
+    update: (id, data) => api.put(`/api/v1/Universities/${id}`, data),
+};
+
 // ==================== TOPICS API ====================
 export const topicApi = {
     getTopics: (params) => api.get("/api/v1/Topic", { params }),

@@ -1,0 +1,43 @@
+name: Build and Test
+
+on:
+  push:
+    branches:
+      - feature/account-auth-foundation
+  pull_request:
+    branches:
+      - feature/account-auth-foundation
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Restore
+        run: dotnet restore StudentProjectManagement.sln
+      - name: Build
+        run: dotnet build StudentProjectManagement.sln --configuration Release --no-restore
+      - name: Unit tests
+        run: dotnet test StudentProjectManagement.sln --configuration Release --no-build --logger "trx;LogFileName=unit-tests.trx"
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - name: Install dependencies
+        working-directory: client
+        run: npm ci
+      - name: Lint
+        working-directory: client
+        run: npm run lint
+      - name: Production build
+        working-directory: client
+        run: npm run build

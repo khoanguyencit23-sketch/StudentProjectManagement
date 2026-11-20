@@ -6,7 +6,7 @@ using StudentProjectManagement.DTOs.Topics;
 
 namespace StudentProjectManagement.Controller;
 
-[Authorize]
+[Authorize(Policy = "ApprovedAccount")]
 public sealed class TopicController : BaseApiController
 {
     private readonly ITopicService _topicService;

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 using StudentProjectManagement.DTOs.Auth;
 using StudentProjectManagement.Services.Interfaces;
 using StudentProjectManagement.Models;
@@ -11,15 +12,18 @@ public sealed class AuthService : IAuthService
     private readonly ApplicationDbContext _dbContext;
     private readonly IJwtTokenService _jwtTokenService;
     private readonly IGoogleIdTokenValidator _googleTokenValidator;
+    private readonly ILogger<AuthService> _logger;
 
     public AuthService(
         ApplicationDbContext dbContext,
         IJwtTokenService jwtTokenService,
-        IGoogleIdTokenValidator googleTokenValidator)
+        IGoogleIdTokenValidator googleTokenValidator,
+        ILogger<AuthService> logger)
     {
         _dbContext = dbContext;
         _jwtTokenService = jwtTokenService;
         _googleTokenValidator = googleTokenValidator;
+        _logger = logger;
     }
 
     public async Task<AuthResponse> GoogleLoginAsync(
@@ -72,6 +76,7 @@ public sealed class AuthService : IAuthService
                     IsEmailVerified = true,
                     LastUsedAt = DateTimeOffset.UtcNow
                 };
+                AddAudit("GOOGLE_ACCOUNT_LINKED", user.Id, new { Provider = "Google" });
                 _dbContext.UserExternalLogins.Add(externalLogin);
             }
             else
@@ -113,6 +118,7 @@ public sealed class AuthService : IAuthService
                 };
 
                 _dbContext.Users.Add(user);
+                AddAudit("GOOGLE_ACCOUNT_REGISTERED", user.Id, new { Provider = "Google" });
                 _dbContext.UserExternalLogins.Add(new UserExternalLogin
                 {
                     User = user,
@@ -153,6 +159,7 @@ public sealed class AuthService : IAuthService
             throw new UnauthorizedAccessException("Please verify your email before signing in.");
 
         var roleName = GetAuthenticationRoleName(user);
+        AddAudit("GOOGLE_LOGIN_SUCCEEDED", user.Id, new { Provider = "Google" });
         return await IssueTokensAsync(user, roleName, cancellationToken);
     }
 
@@ -175,15 +182,25 @@ public sealed class AuthService : IAuthService
 
         if (user is null || user.PasswordHash is null ||
             !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+        {
+            await RecordFailedLoginAsync(normalizedEmail, user?.Id, "INVALID_CREDENTIALS", cancellationToken);
             throw new UnauthorizedAccessException("Email or password is incorrect.");
+        }
 
         if (user.AccountStatus != AccountStatus.Active)
+        {
+            await RecordFailedLoginAsync(normalizedEmail, user.Id, "ACCOUNT_LOCKED", cancellationToken);
             throw new UnauthorizedAccessException("This account is locked.");
+        }
         if (user.EmailVerificationStatus != EmailVerificationStatus.Verified)
+        {
+            await RecordFailedLoginAsync(normalizedEmail, user.Id, "EMAIL_NOT_VERIFIED", cancellationToken);
             throw new UnauthorizedAccessException("Please verify your email before signing in.");
+        }
 
         // BR-ACC-08/22: Pending and Rejected users can sign in, but receive only a restricted role claim.
         var roleName = GetAuthenticationRoleName(user);
+        AddAudit("LOGIN_SUCCEEDED", user.Id, new { Method = "Password" });
         return await IssueTokensAsync(user, roleName, cancellationToken);
     }
 
@@ -202,6 +219,7 @@ public sealed class AuthService : IAuthService
             throw new UnauthorizedAccessException("Refresh token is invalid or account is not active.");
 
         var roleName = GetAuthenticationRoleName(user);
+        AddAudit("REFRESH_TOKEN_ROTATED", user.Id, new { Method = "RefreshToken" });
         return await IssueTokensAsync(user, roleName, cancellationToken);
     }
 
@@ -213,6 +231,8 @@ public sealed class AuthService : IAuthService
 
         user.RefreshTokenHash = null;
         user.RefreshTokenExpiresAt = null;
+        user.TokenVersion = Guid.NewGuid();
+        AddAudit("LOGOUT_SUCCEEDED", user.Id, new { AccessTokensRevoked = true, RefreshTokensRevoked = true });
         await _dbContext.SaveChangesAsync(cancellationToken);
     }
 
@@ -241,6 +261,35 @@ public sealed class AuthService : IAuthService
             RefreshToken = tokens.RefreshToken,
             RefreshTokenExpiresAt = tokens.RefreshTokenExpiresAt
         };
+    }
+
+    private async Task RecordFailedLoginAsync(string normalizedEmail, Guid? userId, string reason, CancellationToken cancellationToken)
+    {
+        try
+        {
+            AddAudit("LOGIN_FAILED", userId, new
+            {
+                EmailFingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(normalizedEmail))),
+                Reason = reason
+            });
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "Failed login audit could not be persisted.");
+        }
+    }
+
+    private void AddAudit(string action, Guid? actorUserId, object details)
+    {
+        _dbContext.AuditLogs.Add(new AuditLog
+        {
+            ActorUserId = actorUserId,
+            Action = action,
+            EntityName = "Authentication",
+            EntityId = actorUserId,
+            AfterData = JsonSerializer.Serialize(details)
+        });
     }
 
     private Task<User?> LoadUserByEmailAsync(string normalizedEmail, CancellationToken cancellationToken) =>

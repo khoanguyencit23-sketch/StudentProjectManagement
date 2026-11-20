@@ -7,7 +7,7 @@ using StudentProjectManagement.Services.Interfaces;
 
 namespace StudentProjectManagement.Controller;
 
-[Authorize]
+[Authorize(Policy = "ApprovedAccount")]
 public sealed class StatisticsController : BaseApiController
 {
     private readonly IStatisticsService _statisticsService;

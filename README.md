@@ -33,7 +33,7 @@ StudentProjectManagement/
 │       │   └── AdminController.cs           # Quản trị tài khoản & người dùng
 │       ├── Data/
 │       │   ├── ApplicationDbContext.cs      # DbContext (Full entities & relationships)
-│       │   ├── DbSeeder.cs                  # Seed dữ liệu mẫu cho Roles & Accounts
+│       │   ├── DbSeeder.cs                  # Seed Roles, EIU (Development) và Bootstrap Admin
 │       │   ├── Configurations/              # Fluent API Configurations cho từng entity
 │       │   └── Migrations/                  # EF Core Migrations
 │       ├── DTOs/
@@ -82,17 +82,19 @@ StudentProjectManagement/
 
 ---
 
-## 4. Tài khoản mẫu đăng nhập (Demo Accounts)
+## 4. Khởi tạo tài khoản quản trị
 
-Hệ thống đã tích hợp sẵn Seeder tự động tạo các tài khoản mẫu khi chạy môi trường `Development`:
+Không còn mật khẩu demo cố định được lưu trong source. Seeder chỉ tạo tài khoản Admin đầu tiên khi đủ ba cấu hình `BootstrapAdmin` được cung cấp. Dùng User Secrets trong máy phát triển:
 
-| Vai trò (Role) | Email | Mật khẩu | Quyền hạn |
-|---|---|---|---|
-| **Admin** | `admin@spm.local` | `Admin@12345` | Quản trị toàn hệ thống, người dùng, hội đồng, thống kê |
-| **Lecturer** | `lecturer1@spm.local` | `Lecturer@12345` | Tạo đề tài, duyệt sinh viên, tạo mốc, chấm điểm, hội đồng |
-| **Lecturer** | `lecturer2@spm.local` | `Lecturer@12345` | Giảng viên hướng dẫn / phản biện |
-| **Student** | `student1@spm.local` | `Student@12345` | Đăng ký đề tài, theo dõi tiến độ, nộp bài, xem lịch bảo vệ |
-| **Student** | `student2@spm.local` | `Student@12345` | Sinh viên thực hiện đồ án |
+```bash
+dotnet user-secrets set "BootstrapAdmin:FullName" "System Administrator" --project src/StudentProjectManagement
+dotnet user-secrets set "BootstrapAdmin:Email" "admin@your-university.edu.vn" --project src/StudentProjectManagement
+dotnet user-secrets set "BootstrapAdmin:Password" "REPLACE_WITH_A_STRONG_UNIQUE_PASSWORD" --project src/StudentProjectManagement
+```
+
+Password bootstrap phải có ít nhất 12 ký tự, gồm chữ hoa, chữ thường và chữ số. Sau khi tài khoản đã tồn tại, đổi mật khẩu bootstrap không thay đổi mật khẩu tài khoản đã tạo.
+
+Môi trường Development tự seed trường Eastern International University với domain `eiu.edu.vn`. Production cần Admin đăng nhập và quản lý trường/domain ở **Admin Portal → Universities** trước khi mở đăng ký.
 
 ---
 
@@ -108,7 +110,30 @@ Hệ thống đã tích hợp sẵn Seeder tự động tạo các tài khoản 
 
 The API endpoint is `POST /api/v1/Auth/google` with `{ "idToken": "..." }`. For a new Google identity, the API returns `requiresRegistration: true`; submit the same still-valid ID token with `universityId` and `requestedRole` (`Student` or `Lecturer`) to complete registration. The backend validates the ID token, verified email and exact active university domain. It stores the Google subject in `UserExternalLogins`; it does not store Google access tokens or ID tokens. New accounts are created as `Verified`, `Pending`, and `Active`, with no local password hash.
 
-## 6. Hướng dẫn cài đặt & Chạy Demo
+## 6. Hướng dẫn cài đặt và chạy project
+
+### Cấu hình bắt buộc trước khi chạy Backend
+
+ASP.NET Core không tự đọc file `.env`; dùng User Secrets hoặc biến môi trường. Không commit giá trị secret thật. Tạo các secret cục bộ:
+
+```bash
+dotnet user-secrets set "Jwt:SecretKey" "REPLACE_WITH_RANDOM_SECRET_AT_LEAST_32_UTF8_BYTES" --project src/StudentProjectManagement
+dotnet user-secrets set "Otp:HashKey" "REPLACE_WITH_A_DIFFERENT_RANDOM_SECRET_AT_LEAST_32_UTF8_BYTES" --project src/StudentProjectManagement
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "YOUR_SQL_SERVER_CONNECTION_STRING" --project src/StudentProjectManagement
+```
+
+Cấu hình SMTP nếu cần gửi OTP/email thật:
+
+```bash
+dotnet user-secrets set "Email:Smtp:Host" "YOUR_SMTP_HOST" --project src/StudentProjectManagement
+dotnet user-secrets set "Email:Smtp:Port" "587" --project src/StudentProjectManagement
+dotnet user-secrets set "Email:Smtp:EnableSsl" "true" --project src/StudentProjectManagement
+dotnet user-secrets set "Email:Smtp:UserName" "YOUR_SMTP_USERNAME" --project src/StudentProjectManagement
+dotnet user-secrets set "Email:Smtp:Password" "YOUR_SMTP_PASSWORD" --project src/StudentProjectManagement
+dotnet user-secrets set "Email:Smtp:FromEmail" "no-reply@your-domain.example" --project src/StudentProjectManagement
+```
+
+Google Login cần cùng một Web Client ID ở Backend và Frontend (xem mục Google OAuth). Không cần Google credentials để chạy các unit tests không gọi Google.
 
 ### Bước 1: Khởi động Backend ASP.NET Core
 1. Mở terminal tại thư mục gốc:

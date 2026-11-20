@@ -94,6 +94,7 @@ public sealed class AdminService : IAdminService
             .FirstOrDefaultAsync(u => u.Id == id, cancellationToken)
             ?? throw new KeyNotFoundException($"User with ID '{id}' was not found.");
 
+        var previousAccountStatus = user.AccountStatus;
         var normalizedEmail = request.Email.Trim().ToUpperInvariant();
         var emailTaken = await _context.Users.AnyAsync(u => u.NormalizedEmail == normalizedEmail && u.Id != id, cancellationToken);
         if (emailTaken)
@@ -104,6 +105,13 @@ public sealed class AdminService : IAdminService
         user.NormalizedEmail = normalizedEmail;
         user.Department = request.Department?.Trim();
         user.IsActive = request.IsActive;
+        if (user.AccountStatus != previousAccountStatus)
+        {
+            EnsureCanChangeAdminStatus(user, request.IsActive);
+            user.TokenVersion = Guid.NewGuid();
+            user.RefreshTokenHash = null;
+            user.RefreshTokenExpiresAt = null;
+        }
 
         // Role changes are administrator decisions and must be retained in history.
         var currentRole = user.UserRoles.FirstOrDefault()?.Role.Name;
@@ -112,6 +120,24 @@ public sealed class AdminService : IAdminService
             var targetRole = await _context.Roles.FirstOrDefaultAsync(r => r.Name.ToLower() == request.Role.Trim().ToLower(), cancellationToken)
                 ?? throw new KeyNotFoundException($"Role '{request.Role}' not found.");
 
+            if (string.Equals(currentRole, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(targetRole.Name, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase))
+            {
+                if (user.Id == _currentUser.UserId)
+                    throw new InvalidOperationException("Administrators cannot remove their own administrator role.");
+
+                var activeAdmins = await _context.Users.CountAsync(x =>
+                    x.AccountStatus == AccountStatus.Active &&
+                    x.ApprovalStatus == ApprovalStatus.Approved &&
+                    x.UserRoles.Any(role => role.Role.Name == nameof(UserRole.Admin)),
+                    cancellationToken);
+                if (activeAdmins <= 1)
+                    throw new InvalidOperationException("The last active administrator cannot be demoted.");
+            }
+
+            user.TokenVersion = Guid.NewGuid();
+            user.RefreshTokenHash = null;
+            user.RefreshTokenExpiresAt = null;
             _context.UserRoles.RemoveRange(user.UserRoles);
             user.UserRoles.Clear();
             user.UserRoles.Add(new UserRoleAssignment { UserId = user.Id, RoleId = targetRole.Id });
@@ -150,12 +176,12 @@ public sealed class AdminService : IAdminService
             ?? throw new KeyNotFoundException($"User with ID '{id}' was not found.");
 
         var previousStatus = user.AccountStatus;
-        user.AccountStatus = user.IsActive ? AccountStatus.Locked : AccountStatus.Active;
-        if (user.AccountStatus == AccountStatus.Locked)
-        {
-            user.RefreshTokenHash = null;
-            user.RefreshTokenExpiresAt = null;
-        }
+        var isLocking = user.IsActive;
+        EnsureCanChangeAdminStatus(user, !isLocking);
+        user.AccountStatus = isLocking ? AccountStatus.Locked : AccountStatus.Active;
+        user.TokenVersion = Guid.NewGuid();
+        user.RefreshTokenHash = null;
+        user.RefreshTokenExpiresAt = null;
         _context.AuditLogs.Add(new AuditLog
         {
             ActorUserId = _currentUser.UserId,
@@ -178,6 +204,22 @@ public sealed class AdminService : IAdminService
 
         _context.Users.Remove(user); // soft delete
         await _context.SaveChangesAsync(cancellationToken);
+    }
+
+    private void EnsureCanChangeAdminStatus(User user, bool activating)
+    {
+        if (!activating && user.Id == _currentUser.UserId)
+            throw new InvalidOperationException("Administrators cannot lock their own account.");
+
+        if (!activating && user.UserRoles.Any(x => x.Role.Name == nameof(UserRole.Admin)))
+        {
+            var activeAdmins = _context.Users.Count(x =>
+                x.AccountStatus == AccountStatus.Active &&
+                x.ApprovalStatus == ApprovalStatus.Approved &&
+                x.UserRoles.Any(role => role.Role.Name == nameof(UserRole.Admin)));
+            if (activeAdmins <= 1)
+                throw new InvalidOperationException("The last active administrator cannot be locked.");
+        }
     }
 
     private static UserDto MapToDto(User user)

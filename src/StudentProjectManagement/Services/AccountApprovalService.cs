@@ -40,6 +40,7 @@ public sealed class AccountApprovalService : IAccountApprovalService
 
         var oldStatus = user.ApprovalStatus;
         var oldRole = user.UserRoles.Select(x => x.Role.Name).FirstOrDefault();
+        string? approvedRole = null;
         if (request.Approve)
         {
             var roleName = string.IsNullOrWhiteSpace(request.ApprovedRole)
@@ -48,6 +49,7 @@ public sealed class AccountApprovalService : IAccountApprovalService
                 throw new ArgumentException("Approved role must be Student or Lecturer.");
             var role = await _db.Roles.SingleOrDefaultAsync(x => x.Name == roleName, ct)
                 ?? throw new InvalidOperationException("The requested system role is not configured.");
+            approvedRole = role.Name;
             _db.UserRoles.RemoveRange(user.UserRoles);
             user.UserRoles.Clear();
             user.UserRoles.Add(new UserRoleAssignment { UserId = user.Id, RoleId = role.Id });
@@ -70,10 +72,13 @@ public sealed class AccountApprovalService : IAccountApprovalService
         }
 
         var action = request.Approve ? ApprovalHistoryAction.Approved : ApprovalHistoryAction.Rejected;
+        user.TokenVersion = Guid.NewGuid();
+        user.RefreshTokenHash = null;
+        user.RefreshTokenExpiresAt = null;
         _db.AccountApprovalHistories.Add(new AccountApprovalHistory {
             UserId = user.Id, ActorUserId = actorId, Action = action,
             PreviousApprovalStatus = oldStatus, NewApprovalStatus = user.ApprovalStatus,
-            PreviousRole = oldRole, NewRole = request.Approve ? user.RequestedRole : oldRole,
+            PreviousRole = oldRole, NewRole = request.Approve ? approvedRole : oldRole,
             RequestedRole = user.RequestedRole, RejectionReason = user.RejectionReason
         });
         AddAudit(actorId, request.Approve ? "ACCOUNT_APPROVED" : "ACCOUNT_REJECTED", user.Id,
@@ -106,7 +111,9 @@ public sealed class AccountApprovalService : IAccountApprovalService
         }
         var previous = user.AccountStatus;
         user.AccountStatus = request.IsActive ? AccountStatus.Active : AccountStatus.Locked;
-        if (!request.IsActive) { user.RefreshTokenHash = null; user.RefreshTokenExpiresAt = null; }
+        user.TokenVersion = Guid.NewGuid();
+        user.RefreshTokenHash = null;
+        user.RefreshTokenExpiresAt = null;
         AddAudit(actorId, request.IsActive ? "ACCOUNT_UNLOCKED" : "ACCOUNT_LOCKED", user.Id,
             new { AccountStatus = previous.ToString() },
             new { AccountStatus = user.AccountStatus.ToString(), Reason = request.Reason?.Trim() }, ip, agent);
@@ -141,6 +148,7 @@ public sealed class AccountApprovalService : IAccountApprovalService
         user.RejectionReason = null;
         user.ApprovedAt = null;
         user.ApprovedByUserId = null;
+        user.TokenVersion = Guid.NewGuid();
         _db.AccountApprovalHistories.Add(new AccountApprovalHistory {
             UserId = user.Id, Action = ApprovalHistoryAction.Resubmitted,
             PreviousApprovalStatus = previous, NewApprovalStatus = ApprovalStatus.Pending,

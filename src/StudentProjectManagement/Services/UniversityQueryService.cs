@@ -28,6 +28,7 @@ public sealed class UniversityQueryService : IUniversityQueryService
         {
             Id = x.Id,
             Name = x.Name,
+            IsActive = x.IsActive,
             EmailDomains = x.EmailDomains
                 .Where(d => d.IsActive && !d.IsDeleted)
                 .OrderBy(d => d.NormalizedDomain)

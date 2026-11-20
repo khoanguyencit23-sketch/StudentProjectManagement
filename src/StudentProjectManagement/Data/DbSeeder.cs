@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using System.ComponentModel.DataAnnotations;
 using StudentProjectManagement.Models;
 
 namespace StudentProjectManagement.Data;
@@ -8,6 +9,7 @@ public static class DbSeeder
     public static async Task SeedAsync(
         ApplicationDbContext dbContext,
         bool isDevelopment,
+        IConfiguration configuration,
         CancellationToken cancellationToken = default)
     {
         var roleDefinitions = new[]
@@ -31,8 +33,7 @@ public static class DbSeeder
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        // Development seed makes the registration UI testable. Production universities
-        // must be maintained through the future Admin University Management endpoints.
+        // Seed the local demo university in Development. Production universities are managed by Admin APIs.
         if (isDevelopment)
         {
             var university = await dbContext.Universities
@@ -67,42 +68,45 @@ public static class DbSeeder
             await dbContext.SaveChangesAsync(cancellationToken);
         }
 
-        if (!isDevelopment)
+        var adminName = configuration["BootstrapAdmin:FullName"]?.Trim();
+        var adminEmail = configuration["BootstrapAdmin:Email"]?.Trim();
+        var adminPassword = configuration["BootstrapAdmin:Password"];
+        var hasAnyBootstrapValue = !string.IsNullOrWhiteSpace(adminName) ||
+                                  !string.IsNullOrWhiteSpace(adminEmail) ||
+                                  !string.IsNullOrWhiteSpace(adminPassword);
+
+        if (!hasAnyBootstrapValue)
             return;
 
-        var demoAccounts = new[]
+        if (string.IsNullOrWhiteSpace(adminName) || string.IsNullOrWhiteSpace(adminEmail) ||
+            string.IsNullOrWhiteSpace(adminPassword) ||
+            !new EmailAddressAttribute().IsValid(adminEmail) ||
+            adminPassword.Length < 12 ||
+            !adminPassword.Any(char.IsUpper) ||
+            !adminPassword.Any(char.IsLower) ||
+            !adminPassword.Any(char.IsDigit))
         {
-            new DemoAccount("System Admin", "admin@spm.local", "Admin@12345", nameof(UserRole.Admin)),
-            new DemoAccount("Lecturer One", "lecturer1@spm.local", "Lecturer@12345", nameof(UserRole.Lecturer)),
-            new DemoAccount("Lecturer Two", "lecturer2@spm.local", "Lecturer@12345", nameof(UserRole.Lecturer)),
-            new DemoAccount("Student One", "student1@spm.local", "Student@12345", nameof(UserRole.Student)),
-            new DemoAccount("Student Two", "student2@spm.local", "Student@12345", nameof(UserRole.Student)),
-            new DemoAccount("Student Three", "student3@spm.local", "Student@12345", nameof(UserRole.Student))
-        };
-
-        foreach (var account in demoAccounts)
-        {
-            var normalizedEmail = account.Email.Trim().ToUpperInvariant();
-            if (await dbContext.Users.AnyAsync(x => x.NormalizedEmail == normalizedEmail, cancellationToken))
-                continue;
-
-            var role = await dbContext.Roles.SingleAsync(x => x.Name == account.Role, cancellationToken);
-            var user = new User
-            {
-                FullName = account.FullName,
-                Email = account.Email,
-                NormalizedEmail = normalizedEmail,
-                PasswordHash = BCrypt.Net.BCrypt.HashPassword(account.Password, 12),
-                EmailVerificationStatus = EmailVerificationStatus.Verified,
-                ApprovalStatus = ApprovalStatus.Approved,
-                AccountStatus = AccountStatus.Active
-            };
-            user.UserRoles.Add(new UserRoleAssignment { UserId = user.Id, RoleId = role.Id });
-            dbContext.Users.Add(user);
+            throw new InvalidOperationException(
+                "BootstrapAdmin requires a valid full name, email, and a password of at least 12 characters containing uppercase, lowercase, and a number.");
         }
 
+        var normalizedEmail = adminEmail.ToUpperInvariant();
+        if (await dbContext.Users.AnyAsync(x => x.NormalizedEmail == normalizedEmail, cancellationToken))
+            return;
+
+        var adminRole = await dbContext.Roles.SingleAsync(x => x.Name == nameof(UserRole.Admin), cancellationToken);
+        var admin = new User
+        {
+            FullName = adminName,
+            Email = adminEmail,
+            NormalizedEmail = normalizedEmail,
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(adminPassword, 12),
+            EmailVerificationStatus = EmailVerificationStatus.Verified,
+            ApprovalStatus = ApprovalStatus.Approved,
+            AccountStatus = AccountStatus.Active
+        };
+        admin.UserRoles.Add(new UserRoleAssignment { UserId = admin.Id, RoleId = adminRole.Id });
+        dbContext.Users.Add(admin);
         await dbContext.SaveChangesAsync(cancellationToken);
     }
-
-    private sealed record DemoAccount(string FullName, string Email, string Password, string Role);
 }

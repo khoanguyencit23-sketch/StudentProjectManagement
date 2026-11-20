@@ -5,7 +5,7 @@ using StudentProjectManagement.Services.Interfaces;
 
 namespace StudentProjectManagement.Controller;
 
-[Authorize(Roles = "Admin")]
+[Authorize(Policy = "ApprovedAccount", Roles = "Admin")]
 public sealed class AdminAccountController : BaseApiController
 {
     private readonly IAccountApprovalService _service;

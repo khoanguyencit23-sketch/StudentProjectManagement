@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Data;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
@@ -121,6 +122,13 @@ public sealed class RegistrationService : IRegistrationService
             }
 
             _dbContext.OneTimePasswords.Add(challenge);
+            _dbContext.AuditLogs.Add(new AuditLog
+            {
+                Action = "REGISTRATION_OTP_ISSUED",
+                EntityName = "OneTimePassword",
+                EntityId = challenge.Id,
+                AfterData = JsonSerializer.Serialize(new { Purpose = challenge.Purpose.ToString(), challenge.ExpiresAt })
+            });
             await _dbContext.SaveChangesAsync(cancellationToken);
         }, cancellationToken);
 
@@ -203,6 +211,13 @@ public sealed class RegistrationService : IRegistrationService
                          request.Otp, challenge.CodeHash))
             {
                 challenge.FailedAttempts++;
+                _dbContext.AuditLogs.Add(new AuditLog
+                {
+                    Action = "REGISTRATION_OTP_FAILED",
+                    EntityName = "OneTimePassword",
+                    EntityId = challenge.Id,
+                    AfterData = JsonSerializer.Serialize(new { challenge.FailedAttempts, challenge.MaxAttempts })
+                });
                 if (challenge.FailedAttempts >= challenge.MaxAttempts)
                 {
                     challenge.InvalidatedAt = now;
@@ -238,6 +253,20 @@ public sealed class RegistrationService : IRegistrationService
 
                 challenge.ConsumedAt = now;
                 _dbContext.Users.Add(user);
+                _dbContext.AuditLogs.Add(new AuditLog
+                {
+                    ActorUserId = user.Id,
+                    Action = "REGISTRATION_COMPLETED",
+                    EntityName = "User",
+                    EntityId = user.Id,
+                    AfterData = JsonSerializer.Serialize(new
+                    {
+                        user.UniversityId,
+                        user.RequestedRole,
+                        EmailVerificationStatus = user.EmailVerificationStatus.ToString(),
+                        ApprovalStatus = user.ApprovalStatus.ToString()
+                    })
+                });
                 await _dbContext.SaveChangesAsync(cancellationToken);
 
                 completedResponse = new RegistrationCompletedResponse

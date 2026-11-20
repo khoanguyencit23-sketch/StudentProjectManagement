@@ -6,7 +6,7 @@ using StudentProjectManagement.Services.Interfaces;
 
 namespace StudentProjectManagement.Controller;
 
-[Authorize]
+[Authorize(Policy = "ApprovedAccount")]
 public sealed class DepartmentController : BaseApiController
 {
     private readonly IDepartmentService _departmentService;

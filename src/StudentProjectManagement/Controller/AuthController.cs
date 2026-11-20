@@ -120,7 +120,7 @@ public sealed class AuthController : BaseApiController
             "Password has been set or reset successfully.");
     }
 
-    [Authorize]
+    [Authorize(Policy = "AccountSelfService")]
     [HttpPost("logout")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]

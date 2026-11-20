@@ -5,7 +5,7 @@ using StudentProjectManagement.Services.Interfaces;
 
 namespace StudentProjectManagement.Controller;
 
-[Authorize]
+[Authorize(Policy = "AccountSelfService")]
 public sealed class AccountController : BaseApiController
 {
     private readonly IAccountApprovalService _service;

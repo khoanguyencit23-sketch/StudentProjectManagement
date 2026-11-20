@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using StudentProjectManagement.Data;
@@ -84,6 +85,14 @@ public sealed class PasswordService : IPasswordService
             ResendAvailableAt = now.AddSeconds(_options.ResendIntervalSeconds)
         };
         _db.OneTimePasswords.Add(challenge);
+        _db.AuditLogs.Add(new AuditLog
+        {
+            ActorUserId = user.Id,
+            Action = purpose == OtpPurpose.PasswordSetup ? "PASSWORD_SETUP_OTP_ISSUED" : "PASSWORD_RECOVERY_OTP_ISSUED",
+            EntityName = "OneTimePassword",
+            EntityId = challenge.Id,
+            AfterData = JsonSerializer.Serialize(new { Purpose = purpose.ToString(), challenge.ExpiresAt })
+        });
         await _db.SaveChangesAsync(ct);
         try
         {
@@ -132,6 +141,14 @@ public sealed class PasswordService : IPasswordService
         {
             otp.FailedAttempts++;
             if (otp.FailedAttempts >= otp.MaxAttempts) otp.InvalidatedAt = now;
+            _db.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = user.Id,
+                Action = "PASSWORD_OTP_FAILED",
+                EntityName = "OneTimePassword",
+                EntityId = otp.Id,
+                AfterData = JsonSerializer.Serialize(new { otp.FailedAttempts, otp.MaxAttempts })
+            });
             await _db.SaveChangesAsync(ct);
             throw new ArgumentException(otp.FailedAttempts >= otp.MaxAttempts
                 ? "The maximum number of incorrect OTP attempts has been reached. Request a new code."
@@ -143,6 +160,7 @@ public sealed class PasswordService : IPasswordService
             throw new InvalidOperationException("No password is configured. Use password setup instead.");
 
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword, BcryptWorkFactor);
+        user.TokenVersion = Guid.NewGuid();
         user.RefreshTokenHash = null;
         user.RefreshTokenExpiresAt = null;
         otp.ConsumedAt = now;
@@ -157,14 +175,14 @@ public sealed class PasswordService : IPasswordService
             EntityName = "User",
             EntityId = user.Id,
             BeforeData = System.Text.Json.JsonSerializer.Serialize(new { PasswordConfigured = otp.Purpose == OtpPurpose.PasswordRecovery }),
-            AfterData = System.Text.Json.JsonSerializer.Serialize(new { PasswordChanged = true, RefreshTokensRevoked = true })
+            AfterData = System.Text.Json.JsonSerializer.Serialize(new { PasswordChanged = true, AccessTokensRevoked = true, RefreshTokensRevoked = true })
         });
         await _db.SaveChangesAsync(ct);
 
         try
         {
             await _email.SendEmailAsync(user.Email, "Your password was changed",
-                "The password for your Student Project Management account was successfully changed. All existing refresh sessions have been revoked. If you did not make this change, contact the administrator immediately.",
+                "The password for your Student Project Management account was successfully changed. All existing sessions have been revoked. If you did not make this change, contact the administrator immediately.",
                 ct);
         }
         catch (Exception ex)

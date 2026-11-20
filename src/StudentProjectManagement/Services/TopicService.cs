@@ -365,7 +365,7 @@ public sealed class TopicService : ITopicService
         var lecturers = await _context.Users
             .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
             .AsNoTracking()
-            .Where(u => u.UserRoles.Any(ur => ur.Role.Name == lecturerRoleName) && u.IsActive && !u.IsDeleted)
+            .Where(u => u.UserRoles.Any(ur => ur.Role.Name == lecturerRoleName) && u.AccountStatus == AccountStatus.Active && !u.IsDeleted)
             .OrderBy(u => u.FullName)
             .ToListAsync(cancellationToken);
 

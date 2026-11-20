@@ -61,6 +61,9 @@ public sealed class User : BaseEntity
 
     public DateTimeOffset? RefreshTokenExpiresAt { get; set; }
 
+    /// <summary>Invalidates access tokens issued before a security-sensitive account change.</summary>
+    public Guid TokenVersion { get; set; } = Guid.NewGuid();
+
     public ICollection<UserRoleAssignment> UserRoles { get; set; } =
         new List<UserRoleAssignment>();
 

@@ -26,6 +26,7 @@ public sealed class PasswordServiceTests
             RefreshTokenHash = "old-refresh-hash",
             RefreshTokenExpiresAt = DateTimeOffset.UtcNow.AddDays(2)
         };
+        var originalTokenVersion = user.TokenVersion;
         db.Users.Add(user);
         await db.SaveChangesAsync();
 
@@ -46,6 +47,7 @@ public sealed class PasswordServiceTests
         Assert.True(BCrypt.Net.BCrypt.Verify("NewPassword123", saved.PasswordHash));
         Assert.Null(saved.RefreshTokenHash);
         Assert.Null(saved.RefreshTokenExpiresAt);
+        Assert.NotEqual(originalTokenVersion, saved.TokenVersion);
         var consumedOtp = await db.OneTimePasswords.SingleAsync(x => x.UserId == user.Id);
         Assert.NotNull(consumedOtp.ConsumedAt);
     }

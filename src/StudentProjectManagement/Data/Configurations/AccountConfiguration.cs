@@ -31,6 +31,7 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(x => x.RequestedRole).HasMaxLength(50);
         builder.Property(x => x.RejectionReason).HasMaxLength(1000);
         builder.Property(x => x.RefreshTokenHash).HasMaxLength(64);
+        builder.Property(x => x.TokenVersion).HasDefaultValueSql("NEWID()");
 
         builder.HasIndex(x => x.NormalizedEmail).IsUnique();
         builder.HasIndex(x => new { x.UniversityId, x.ApprovalStatus });
@@ -73,7 +74,7 @@ public sealed class UniversityEmailDomainConfiguration : IEntityTypeConfiguratio
         builder.Property(x => x.Domain).HasMaxLength(255).IsRequired();
         builder.Property(x => x.NormalizedDomain).HasMaxLength(255).IsRequired();
         builder.Property(x => x.IsActive).HasDefaultValue(true);
-        builder.HasIndex(x => x.NormalizedDomain).IsUnique();
+        builder.HasIndex(x => x.NormalizedDomain).IsUnique().HasFilter("[IsDeleted] = 0");
         builder.HasIndex(x => x.UniversityId);
         builder.HasOne(x => x.University)
             .WithMany(x => x.EmailDomains)

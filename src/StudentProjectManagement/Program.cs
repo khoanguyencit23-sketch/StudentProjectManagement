@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -8,7 +9,7 @@ using Microsoft.OpenApi.Models;
 using StudentProjectManagement.Data;
 using StudentProjectManagement.DTOs.Common;
 using StudentProjectManagement.Models;
-using StudentProjectManagement.Middleware;
+using StudentProjectManagement.Authorization;
 using StudentProjectManagement.Services;
 using StudentProjectManagement.Services.Interfaces;
 
@@ -47,6 +48,8 @@ builder.Services.AddScoped<IStatisticsService, StatisticsService>();
 builder.Services.AddScoped<IDefenseScheduleService, DefenseScheduleService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
 builder.Services.AddScoped<IAccountApprovalService, AccountApprovalService>();
+builder.Services.AddScoped<IAuthorizationHandler, AccountAuthorizationHandler>();
+builder.Services.AddScoped<IUniversityManagementService, UniversityManagementService>();
 builder.Services.AddScoped<IDepartmentService, DepartmentService>();
 builder.Services.AddSingleton(TimeProvider.System);
 
@@ -97,7 +100,19 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             RoleClaimType = ClaimTypes.Role
         };
     });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("AccountSelfService", policy =>
+    {
+        policy.RequireAuthenticatedUser();
+        policy.AddRequirements(new AccountAccessRequirement(allowPendingOrRejected: true));
+    });
+    options.AddPolicy("ApprovedAccount", policy =>
+    {
+        policy.RequireAuthenticatedUser();
+        policy.AddRequirements(new AccountAccessRequirement(allowPendingOrRejected: false));
+    });
+});
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
@@ -142,9 +157,6 @@ app.UseHttpsRedirection();
 app.UseCors("FrontendPolicy");
 app.UseAuthentication();
 
-// Đợt 6: Kiểm tra trạng thái tài khoản và quyền hiện tại
-app.UseMiddleware<AccountAuthorizationMiddleware>();
-
 app.UseAuthorization();
 app.MapControllers();
 
@@ -154,7 +166,7 @@ await using (var scope = app.Services.CreateAsyncScope())
     var applyMigrations = app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup");
     if (applyMigrations)
         await dbContext.Database.MigrateAsync();
-    await DbSeeder.SeedAsync(dbContext, app.Environment.IsDevelopment());
+    await DbSeeder.SeedAsync(dbContext, app.Environment.IsDevelopment(), app.Configuration);
 }
 
 app.Run();
