@@ -162,6 +162,7 @@ export const gradingApi = {
     createGrade: (data) => api.post("/api/v1/Grading", data),
     updateGrade: (id, data) => api.put(`/api/v1/Grading/${id}`, data),
     deleteGrade: (id) => api.delete(`/api/v1/Grading/${id}`),
+    lockGrade: (id) => api.put(`/api/v1/Grading/${id}/lock`),
 };
 
 // ==================== DEFENSE SCHEDULE API ====================
