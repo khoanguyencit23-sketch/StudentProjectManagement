@@ -26,6 +26,8 @@ const statusLabel = (status) => {
 export default function StudentTaskProgressPanel({ topicId }) {
     const [progress, setProgress] = useState(null);
     const [values, setValues] = useState({});
+    const [statuses, setStatuses] = useState({});
+    const [blockedReasons, setBlockedReasons] = useState({});
     const [loading, setLoading] = useState(true);
     const [busyTaskId, setBusyTaskId] = useState("");
     const [error, setError] = useState("");
@@ -56,12 +58,17 @@ export default function StudentTaskProgressPanel({ topicId }) {
         setMessage("");
         try {
             const completionPercent = Number(values[task.id] ?? task.completionPercent);
+            const status = Number(statuses[task.id] ?? 1);
+            const blockedReason = (blockedReasons[task.id] ?? "").trim();
+            if (status === 5 && !blockedReason)
+                throw new Error("Provide a reason before reporting this task as Blocked.");
+
             await progressApi.updateTaskProgress(task.id, {
-                status: 1,
+                status,
                 completionPercent,
                 result: task.result ?? null,
                 evidenceUrl: task.evidenceUrl ?? null,
-                blockedReason: null,
+                blockedReason: status === 5 ? blockedReason : null,
                 rowVersion: task.rowVersion,
             });
             setMessage("Task progress updated.");
@@ -122,7 +129,25 @@ export default function StudentTaskProgressPanel({ topicId }) {
                                     <span style={{ fontSize: 12, padding: "4px 9px", borderRadius: 999, background: isCompleted ? "#dcfce7" : isBlocked ? "#fee2e2" : "#eff6ff", color: isCompleted ? "#166534" : isBlocked ? "#b91c1c" : "#1d4ed8" }}>{statusLabel(task.status)}</span>
                                 </div>
                                 {task.description && <p style={{ color: "#475569", fontSize: 13 }}>{task.description}</p>}
+                                {isBlocked ? (
+                                    <p style={{ color: "#b91c1c", fontSize: 13, marginBottom: 0 }}>
+                                        Blocked: {task.blockedReason || "No reason was supplied."} Supervisor review is required before this task can return to In Progress.
+                                    </p>
+                                ) : (
                                 <form onSubmit={(event) => handleUpdate(event, task)} style={{ display: "flex", alignItems: "end", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
+                                    <label style={{ display: "grid", gap: 5, fontSize: 12, color: "#475569" }}>
+                                        Task status
+                                        <select value={statuses[task.id] ?? 1} onChange={(event) => setStatuses((current) => ({ ...current, [task.id]: event.target.value }))} disabled={isCompleted || isSubmitted || busyTaskId === task.id} style={{ border: "1px solid #cbd5e1", borderRadius: 7, padding: "8px 10px" }}>
+                                            <option value="1">In Progress</option>
+                                            <option value="5">Blocked</option>
+                                        </select>
+                                    </label>
+                                    {Number(statuses[task.id] ?? 1) === 5 && (
+                                        <label style={{ display: "grid", gap: 5, fontSize: 12, color: "#475569", minWidth: 220 }}>
+                                            Reason for blocking
+                                            <input value={blockedReasons[task.id] ?? ""} onChange={(event) => setBlockedReasons((current) => ({ ...current, [task.id]: event.target.value }))} maxLength={1000} required style={{ border: "1px solid #cbd5e1", borderRadius: 7, padding: "8px 10px" }} />
+                                        </label>
+                                    )}
                                     <label style={{ display: "grid", gap: 5, fontSize: 12, color: "#475569" }}>
                                         Completion (%)
                                         <input type="number" min="0" max="100" step="1" required disabled={isCompleted || isSubmitted || busyTaskId === task.id} value={values[task.id] ?? task.completionPercent} onChange={(event) => setValues((current) => ({ ...current, [task.id]: event.target.value }))} style={{ width: 120, border: "1px solid #cbd5e1", borderRadius: 7, padding: "8px 10px" }} />
@@ -132,6 +157,7 @@ export default function StudentTaskProgressPanel({ topicId }) {
                                         <button type="button" onClick={() => handleSubmitForReview(task)} disabled={busyTaskId === task.id} style={{ border: 0, borderRadius: 7, padding: "9px 13px", background: "#047857", color: "#fff", cursor: "pointer" }}>Submit for review</button>
                                     )}
                                 </form>
+                                )}
                                 {task.isOverdue && <p style={{ color: "#b91c1c", fontSize: 12, marginBottom: 0 }}>This task is overdue. Contact your supervisor if the deadline needs to be adjusted.</p>}
                             </article>
                         );
