@@ -85,6 +85,74 @@ public sealed class TopicServiceTests
     }
 
     [Fact]
+    public async Task UpdateTopicAsync_ShouldReassignSupervisor_AndPreserveProgressHistoryAndFeedback()
+    {
+        var adminId = Guid.NewGuid();
+        var oldSupervisorId = Guid.NewGuid();
+        var newSupervisorId = Guid.NewGuid();
+        var current = new Mock<ICurrentUserService>();
+        current.Setup(x => x.UserId).Returns(adminId);
+        current.Setup(x => x.Role).Returns("Admin");
+        await using var context = CreateDbContext(current.Object);
+
+        var adminRole = new Role { Name = "Admin" };
+        var lecturerRole = new Role { Name = "Lecturer" };
+        var admin = new User { Id = adminId, FullName = "Admin", Email = "admin@example.test" };
+        var oldSupervisor = new User { Id = oldSupervisorId, FullName = "Old Supervisor", Email = "old@example.test" };
+        var newSupervisor = new User { Id = newSupervisorId, FullName = "New Supervisor", Email = "new@example.test" };
+        admin.UserRoles.Add(new UserRoleAssignment { UserId = adminId, RoleId = adminRole.Id, User = admin, Role = adminRole });
+        oldSupervisor.UserRoles.Add(new UserRoleAssignment { UserId = oldSupervisorId, RoleId = lecturerRole.Id, User = oldSupervisor, Role = lecturerRole });
+        newSupervisor.UserRoles.Add(new UserRoleAssignment { UserId = newSupervisorId, RoleId = lecturerRole.Id, User = newSupervisor, Role = lecturerRole });
+        context.Roles.AddRange(adminRole, lecturerRole);
+        context.Users.AddRange(admin, oldSupervisor, newSupervisor);
+
+        var topic = new Topic
+        {
+            Title = "Existing Topic", Description = "Description", Major = "CS", Domain = "AI",
+            MaxSlots = 3, SupervisorId = oldSupervisorId
+        };
+        var milestone = new Milestone
+        {
+            Topic = topic, TopicId = topic.Id, Type = MilestoneType.Proposal,
+            Title = "Proposal", Deadline = DateTimeOffset.UtcNow.AddDays(10)
+        };
+        var task = new ProjectTask
+        {
+            Milestone = milestone, MilestoneId = milestone.Id, Title = "Existing task",
+            Deadline = DateTimeOffset.UtcNow.AddDays(5)
+        };
+        var history = new ProgressHistory
+        {
+            Task = task, TaskId = task.Id, ActorId = oldSupervisorId, Action = "TaskCreated", NewValue = "kept"
+        };
+        var feedback = new TaskFeedback
+        {
+            Task = task, TaskId = task.Id, AuthorId = oldSupervisorId, Content = "Existing feedback"
+        };
+        context.Topics.Add(topic);
+        context.Milestones.Add(milestone);
+        context.ProjectTasks.Add(task);
+        context.ProgressHistories.Add(history);
+        context.TaskFeedbacks.Add(feedback);
+        await context.SaveChangesAsync();
+
+        var service = new TopicService(context, current.Object);
+        await service.UpdateTopicAsync(topic.Id, new UpdateTopicRequest
+        {
+            Title = topic.Title, Description = topic.Description, Major = topic.Major, Domain = topic.Domain,
+            MaxSlots = topic.MaxSlots, SupervisorId = newSupervisorId
+        });
+
+        var persistedTopic = await context.Topics.AsNoTracking().SingleAsync(x => x.Id == topic.Id);
+        Assert.Equal(newSupervisorId, persistedTopic.SupervisorId);
+        Assert.Equal(1, await context.Milestones.CountAsync(x => x.TopicId == topic.Id));
+        Assert.Equal(1, await context.ProjectTasks.CountAsync(x => x.MilestoneId == milestone.Id));
+        Assert.Equal("kept", await context.ProgressHistories.Where(x => x.TaskId == task.Id).Select(x => x.NewValue).SingleAsync());
+        Assert.Equal("Existing feedback", await context.TaskFeedbacks.Where(x => x.TaskId == task.Id).Select(x => x.Content).SingleAsync());
+        Assert.Equal(1, await context.AuditLogs.CountAsync(x => x.EntityId == topic.Id && x.Action == "TOPIC_SUPERVISOR_REASSIGNED"));
+    }
+
+    [Fact]
     public async Task UpdateTopicAsync_ShouldThrowUnauthorizedAccessException_WhenUserIsNotOwnerNorAdmin()
     {
         // Arrange
