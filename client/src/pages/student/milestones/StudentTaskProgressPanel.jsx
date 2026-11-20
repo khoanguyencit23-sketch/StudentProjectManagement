@@ -62,6 +62,8 @@ export default function StudentTaskProgressPanel({ topicId }) {
             const blockedReason = (blockedReasons[task.id] ?? "").trim();
             if (status === 5 && !blockedReason)
                 throw new Error("Provide a reason before reporting this task as Blocked.");
+            if (status === 4 && completionPercent !== 100)
+                throw new Error("Set completion to exactly 100% before marking this task Completed.");
 
             await progressApi.updateTaskProgress(task.id, {
                 status,
@@ -80,21 +82,6 @@ export default function StudentTaskProgressPanel({ topicId }) {
         }
     };
 
-    const handleSubmitForReview = async (task) => {
-        setBusyTaskId(task.id);
-        setError("");
-        setMessage("");
-        try {
-            await progressApi.submitTaskForReview(task.id);
-            setMessage("Task submitted to your supervisor for review.");
-            await loadProgress();
-        } catch (requestError) {
-            setError(requestError.response?.data?.message || "Unable to submit this task for review.");
-        } finally {
-            setBusyTaskId("");
-        }
-    };
-
     const tasks = (progress?.milestones ?? []).flatMap((milestone) =>
         (milestone.tasks ?? []).map((task) => ({ ...task, milestoneTitle: milestone.title }))
     );
@@ -104,13 +91,20 @@ export default function StudentTaskProgressPanel({ topicId }) {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                 <div>
                     <h2 style={{ margin: 0, color: "#0f172a", fontSize: 20 }}>Assigned Tasks & Progress</h2>
-                    <p style={{ margin: "6px 0 0", color: "#64748b", fontSize: 13 }}>Update tasks assigned to you and submit completed work for supervisor review.</p>
+                    <p style={{ margin: "6px 0 0", color: "#64748b", fontSize: 13 }}>Update your assigned tasks and mark work Completed when progress reaches 100%.</p>
                 </div>
                 <button type="button" onClick={loadProgress} disabled={loading} style={{ border: "1px solid #cbd5e1", borderRadius: 8, padding: "8px 12px", background: "#fff", cursor: "pointer" }}>Refresh</button>
             </div>
 
             {error && <p role="alert" style={{ color: "#b91c1c", marginBottom: 8 }}>{error}</p>}
             {message && <p role="status" style={{ color: "#047857", marginBottom: 8 }}>{message}</p>}
+            {!loading && progress && (
+                <div style={{ display: "flex", gap: 18, flexWrap: "wrap", marginTop: 12, color: "#334155", fontSize: 13 }}>
+                    <span>Weighted group progress: <strong>{progress.completionPercent ?? 0}%</strong></span>
+                    <span>Group Completion Score: <strong>{progress.groupCompletionScore ?? 100}/100</strong></span>
+                    <span>Uncomplete tasks: <strong>{progress.uncompleteTaskCount ?? 0}</strong></span>
+                </div>
+            )}
             {loading ? <p style={{ color: "#64748b" }}>Loading assigned tasks...</p> : tasks.length === 0 ? (
                 <p style={{ color: "#64748b", marginBottom: 0 }}>No tasks have been assigned to you for this project yet.</p>
             ) : (
@@ -139,6 +133,7 @@ export default function StudentTaskProgressPanel({ topicId }) {
                                         Task status
                                         <select value={statuses[task.id] ?? 1} onChange={(event) => setStatuses((current) => ({ ...current, [task.id]: event.target.value }))} disabled={isCompleted || isSubmitted || busyTaskId === task.id} style={{ border: "1px solid #cbd5e1", borderRadius: 7, padding: "8px 10px" }}>
                                             <option value="1">In Progress</option>
+                                            <option value="4">Completed (100%)</option>
                                             <option value="5">Blocked</option>
                                         </select>
                                     </label>
@@ -153,9 +148,7 @@ export default function StudentTaskProgressPanel({ topicId }) {
                                         <input type="number" min="0" max="100" step="1" required disabled={isCompleted || isSubmitted || busyTaskId === task.id} value={values[task.id] ?? task.completionPercent} onChange={(event) => setValues((current) => ({ ...current, [task.id]: event.target.value }))} style={{ width: 120, border: "1px solid #cbd5e1", borderRadius: 7, padding: "8px 10px" }} />
                                     </label>
                                     <button type="submit" disabled={isCompleted || isSubmitted || busyTaskId === task.id} style={{ border: 0, borderRadius: 7, padding: "9px 13px", background: "#1d4ed8", color: "#fff", cursor: "pointer" }}>{busyTaskId === task.id ? "Saving..." : "Save progress"}</button>
-                                    {Number(values[task.id] ?? task.completionPercent) >= 100 && !isCompleted && !isBlocked && !isSubmitted && (
-                                        <button type="button" onClick={() => handleSubmitForReview(task)} disabled={busyTaskId === task.id} style={{ border: 0, borderRadius: 7, padding: "9px 13px", background: "#047857", color: "#fff", cursor: "pointer" }}>Submit for review</button>
-                                    )}
+
                                 </form>
                                 )}
                                 {task.isOverdue && <p style={{ color: "#b91c1c", fontSize: 12, marginBottom: 0 }}>This task is overdue. Contact your supervisor if the deadline needs to be adjusted.</p>}
