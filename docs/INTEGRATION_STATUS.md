@@ -12,7 +12,7 @@
 | Module | Source and integration approach | Current branch status |
 |---|---|---|
 | Authentication & Authorization | Kept the validated Account/Auth implementation from the base branch. | Retained |
-| Topic Management | Ported Topic Categories from `dev` into the existing TopicService/DTO/EF model; preserved AccountStatus checks, ApprovedAccount and bootstrap Admin/University seeding. | Backend + category API integrated |
+| Topic Management | Ported Topic Categories from `dev` into the existing TopicService/DTO/EF model; preserved AccountStatus checks, ApprovedAccount and bootstrap Admin/University seeding. | Backend entities/service/API and API client integrated; category selector/filter UI on Admin/Lecturer/Student topic pages remains to be ported |
 | Milestones & Project Progress | Ported consolidated-namespace Task/Progress models, service, DTOs, configuration, controller and API client; added task panels to Student/Lecturer milestones pages. | Backend + UI integrated; pending CI/runtime validation |
 | Submissions | Retained the existing SubmissionService and controller. | Retained |
 | Grading & Evaluation | Ported the compatible Grading Fix into the consolidated service/controller/DTO contract. | Backend final-grade endpoint, server-derived evaluator role and locked-final-grade statistics/report integrated |
@@ -40,6 +40,7 @@ The branch's `ApplicationDbContextModelSnapshot` was updated for Categories, Top
 ## Validation state
 
 - GitHub source review and manual compatibility port completed for the changes listed above.
-- No claim of runtime success is made yet: the branch must pass Backend build/tests, Frontend lint/build, EF migration validation, and role-based API checks before it is considered merge-ready.
+- GitHub Actions run `44729931710` passed: Frontend lint + production build; Backend restore + build; EF migrations applied to SQL Server 2022; Unit Tests 58 passed, 0 failed, 0 skipped.
+- Runtime role-based API checks and local developer-machine smoke tests have not yet been run on this integration branch.
 - Defense slot duration and interval-overlap rules remain outstanding because the consolidated model does not currently have an EndTime/duration field.
 - The existing UI and API contracts outside the changed modules have been retained rather than replaced by incompatible branch snapshots.
