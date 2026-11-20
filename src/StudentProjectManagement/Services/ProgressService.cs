@@ -64,7 +64,7 @@ public sealed class ProgressService : IProgressService
         var task = await LoadTask(taskId, ct); EnsureAssigned(task);
         if (task.Status == ProgressTaskStatus.Blocked && request.Status != ProgressTaskStatus.Blocked)
             throw new UnauthorizedAccessException("Only the assigned supervisor can reopen a blocked task.");
-        if (!Enum.IsDefined(request.Status) || request.Status == ProgressTaskStatus.Completed || request.Status == ProgressTaskStatus.SubmittedForReview || request.Status == ProgressTaskStatus.Overdue)
+        if (!Enum.IsDefined(request.Status) || request.Status == ProgressTaskStatus.Completed || request.Status == ProgressTaskStatus.SubmittedForReview || request.Status == ProgressTaskStatus.Overdue || request.Status == ProgressTaskStatus.Uncomplete)
             throw new ArgumentException("Members may update to ToDo, InProgress, RevisionRequired or Blocked; completion requires supervisor review.");
         if (request.CompletionPercent is < 0 or > 100)
             throw new ArgumentException("CompletionPercent must be between 0 and 100.");
@@ -148,7 +148,7 @@ public sealed class ProgressService : IProgressService
             Tasks = m.Tasks.Where(t => CanSeeTask(t)).Select(Map).ToList(),
         }).ToList();
         foreach (var m in visible) m.CompletionPercent = CalculateWeightedProgress(m.Tasks);
-        var all = visible.SelectMany(x => x.Tasks).ToList();
+        var all = milestones.SelectMany(m => m.Tasks).Select(Map).ToList();
         return new ProjectProgressDto { TopicId = topicId, TopicTitle = topic.Title, CompletionPercent = CalculateWeightedProgress(all), GroupCompletionScore = Math.Max(0, 100 - all.Count(x => x.Status == ProgressTaskStatus.Uncomplete)), TotalTasks = all.Count,
             CompletedTasks = all.Count(x => x.Status == ProgressTaskStatus.Completed), OverdueTasks = all.Count(x => x.IsOverdue),
             Milestones = visible };
