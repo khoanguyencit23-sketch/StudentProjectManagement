@@ -12,9 +12,15 @@ export default function LecturerDefense() {
     const [isCreateCommModalOpen, setIsCreateCommModalOpen] = useState(false);
     const [newCommName, setNewCommName] = useState("");
     const [newCommDate, setNewCommDate] = useState("");
+    const [newAcademicYear, setNewAcademicYear] = useState("");
+    const [newSemester, setNewSemester] = useState("Semester 1");
     const [newCommLocation, setNewCommLocation] = useState("");
     const [newCommNote, setNewCommNote] = useState("");
     const [submittingComm, setSubmittingComm] = useState(false);
+    const [isAddMemberModalOpen, setIsAddMemberModalOpen] = useState(false);
+    const [lecturers, setLecturers] = useState([]);
+    const [selectedLecturerId, setSelectedLecturerId] = useState("");
+    const [selectedMemberRole, setSelectedMemberRole] = useState("Chairman");
 
     // Assign Slot Modal
     const [isAssignSlotModalOpen, setIsAssignSlotModalOpen] = useState(false);
@@ -41,6 +47,15 @@ export default function LecturerDefense() {
         }
     };
 
+    const loadLecturers = async () => {
+        try {
+            const res = await topicApi.getSupervisors();
+            const items = res.data?.data || res.data || [];
+            setLecturers(Array.isArray(items) ? items : []);
+        } catch {
+            setLecturers([]);
+        }
+    };
     const loadTopics = async () => {
         try {
             const res = await topicApi.getTopics();
@@ -73,6 +88,7 @@ export default function LecturerDefense() {
     useEffect(() => {
         loadCommittees();
         loadTopics();
+        loadLecturers();
     }, []);
 
     useEffect(() => {
@@ -93,6 +109,8 @@ export default function LecturerDefense() {
             await defenseApi.createCommittee({
                 name: newCommName.trim(),
                 defenseDate: newCommDate,
+                academicYear: newAcademicYear.trim(),
+                semester: newSemester,
                 location: newCommLocation.trim(),
                 note: newCommNote.trim(),
                 members: []
@@ -101,6 +119,8 @@ export default function LecturerDefense() {
             setIsCreateCommModalOpen(false);
             setNewCommName("");
             setNewCommDate("");
+            setNewAcademicYear("");
+            setNewSemester("Semester 1");
             setNewCommLocation("");
             setNewCommNote("");
             loadCommittees();
@@ -122,6 +142,28 @@ export default function LecturerDefense() {
         }
     };
 
+    const handleOpenAddMember = (committeeId) => {
+        setTargetCommitteeId(committeeId);
+        setSelectedLecturerId("");
+        setSelectedMemberRole("Chairman");
+        setIsAddMemberModalOpen(true);
+    };
+
+    const handleAddMember = async (e) => {
+        e.preventDefault();
+        if (!selectedLecturerId) {
+            setError("Select a Lecturer for this committee role.");
+            return;
+        }
+        try {
+            await defenseApi.addMember(targetCommitteeId, { lecturerId: selectedLecturerId, memberRole: selectedMemberRole });
+            setSuccessMsg("Committee role assigned.");
+            setIsAddMemberModalOpen(false);
+            await loadCommittees();
+        } catch (err) {
+            setError(err.response?.data?.message || "Unable to assign this committee role.");
+        }
+    };
     const handleOpenAssignSlot = (commId) => {
         setTargetCommitteeId(commId);
         setScheduledTime("");
@@ -222,8 +264,17 @@ export default function LecturerDefense() {
                                 </div>
                                 <div style={{ display: "flex", gap: "8px" }}>
                                     <button
+                                        className="action-btn"
+                                        onClick={() => handleOpenAddMember(comm.id)}
+                                        disabled={(comm.members?.length || 0) >= 3}
+                                    >
+                                        + Assign Role
+                                    </button>
+                                    <button
                                         className="action-btn primary"
                                         onClick={() => handleOpenAssignSlot(comm.id)}
+                                        disabled={(comm.members?.length || 0) !== 3}
+                                        title={(comm.members?.length || 0) !== 3 ? "Assign all three committee roles first" : "Assign a 20-minute slot"}
                                     >
                                         + Assign Slot
                                     </button>
@@ -262,7 +313,8 @@ export default function LecturerDefense() {
                                     <table className="defense-slots-table">
                                         <thead>
                                             <tr>
-                                                <th>Time</th>
+                                                <th>Start</th>
+                                                <th>End</th>
                                                 <th>Room</th>
                                                 <th>Student</th>
                                                 <th>Topic</th>
@@ -274,6 +326,7 @@ export default function LecturerDefense() {
                                             {comm.slots.map((slot) => (
                                                 <tr key={slot.id}>
                                                     <td><strong>{new Date(slot.scheduledTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</strong></td>
+                                                    <td>{new Date(slot.endTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
                                                     <td>{slot.room || "TBA"}</td>
                                                     <td><strong>{slot.studentName}</strong></td>
                                                     <td style={{ color: "#475569" }}>{slot.topicTitle}</td>
@@ -337,6 +390,19 @@ export default function LecturerDefense() {
                                 />
                             </div>
                             <div className="form-group">
+                                <label>Academic Year *</label>
+                                <input type="text" required maxLength={20} value={newAcademicYear}
+                                    onChange={(e) => setNewAcademicYear(e.target.value)} placeholder="e.g. 2026-2027" />
+                            </div>
+                            <div className="form-group">
+                                <label>Semester *</label>
+                                <select value={newSemester} onChange={(e) => setNewSemester(e.target.value)}>
+                                    <option value="Semester 1">Semester 1</option>
+                                    <option value="Semester 2">Semester 2</option>
+                                    <option value="Summer">Summer</option>
+                                </select>
+                            </div>
+                            <div className="form-group">
                                 <label>Location / Building</label>
                                 <input
                                     type="text"
@@ -375,6 +441,42 @@ export default function LecturerDefense() {
                 </div>
             )}
 
+            {isAddMemberModalOpen && (
+                <div className="modal-overlay">
+                    <div className="modal-content">
+                        <div className="modal-header">
+                            <h2>Assign Committee Role</h2>
+                            <button className="modal-close-btn" onClick={() => setIsAddMemberModalOpen(false)}>✕</button>
+                        </div>
+                        <form onSubmit={handleAddMember}>
+                            <div className="form-group">
+                                <label>Committee Role *</label>
+                                <select value={selectedMemberRole} onChange={(e) => setSelectedMemberRole(e.target.value)}>
+                                    <option value="Chairman">Chairman</option>
+                                    <option value="Reviewer">Reviewer</option>
+                                    <option value="Supervisor">Supervisor</option>
+                                </select>
+                            </div>
+                            <div className="form-group">
+                                <label>Approved Lecturer *</label>
+                                <select value={selectedLecturerId} onChange={(e) => setSelectedLecturerId(e.target.value)} required>
+                                    <option value="">Select a Lecturer</option>
+                                    {lecturers.map(lecturer => (
+                                        <option value={lecturer.id} key={lecturer.id}>
+                                            {lecturer.fullName} ({lecturer.email})
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <p>Each committee must contain three different lecturers. The Supervisor role must match the selected topic’s assigned Supervisor.</p>
+                            <div className="modal-actions">
+                                <button type="button" className="action-btn" onClick={() => setIsAddMemberModalOpen(false)}>Cancel</button>
+                                <button type="submit" className="action-btn primary">Assign Role</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
             {/* Modal Assign Slot */}
             {isAssignSlotModalOpen && (
                 <div className="modal-overlay">
@@ -427,9 +529,11 @@ export default function LecturerDefense() {
                             </div>
 
                             <div className="form-group">
-                                <label>Room / Venue</label>
+                                <p>Each session lasts exactly 20 minutes. The end time is calculated automatically.</p>
+                                <label>Room / Venue *</label>
                                 <input
                                     type="text"
+                                    required
                                     value={room}
                                     onChange={(e) => setRoom(e.target.value)}
                                     placeholder="e.g. Room 402, Meeting Room A"

@@ -128,59 +128,47 @@ public sealed class GradingBusinessRuleTests
     };
 
     [Fact]
-    public async Task CreateGradeAsync_ShouldRejectManualScoreOutsideZeroToTen()
+    public async Task CreateGradeAsync_ShouldRejectManualScoreOutsideZeroToOneHundred()
     {
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
         var seed = await SeedAsync(db);
         var service = new GradingService(db, MockUser(seed.SupervisorId, "Lecturer"));
 
-        await Assert.ThrowsAsync<ArgumentException>(() =>
-            service.CreateGradeAsync(ManualRequest(seed.RegistrationId, 10.01)));
-
-        await Assert.ThrowsAsync<ArgumentException>(() =>
-            service.CreateGradeAsync(ManualRequest(seed.RegistrationId, -0.1)));
-
+        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateGradeAsync(ManualRequest(seed.RegistrationId, 100.01)));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateGradeAsync(ManualRequest(seed.RegistrationId, -0.1)));
         Assert.Empty(await db.Grades.ToListAsync());
     }
 
     [Fact]
-    public async Task CreateGradeAsync_ShouldRejectNegativeDetailScore()
+    public async Task CreateGradeAsync_ShouldRejectCriterionBasedScoring()
     {
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
         var seed = await SeedAsync(db);
         var service = new GradingService(db, MockUser(seed.SupervisorId, "Lecturer"));
 
-        await Assert.ThrowsAsync<ArgumentException>(() =>
-            service.CreateGradeAsync(new CreateGradeRequest
-            {
-                TopicRegistrationId = seed.RegistrationId,
-                Details = new List<GradeDetailRequest>
-                {
-                    new() { CriteriaId = seed.CriteriaId, Score = -1 }
-                }
-            }));
-
+        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateGradeAsync(new CreateGradeRequest
+        {
+            TopicRegistrationId = seed.RegistrationId,
+            Details = new List<GradeDetailRequest> { new() { CriteriaId = seed.CriteriaId, Score = 9 } }
+        }));
         Assert.Empty(await db.Grades.ToListAsync());
     }
 
     [Fact]
-    public async Task CreateGradeAsync_ShouldRejectDuplicateEvaluationCriteriaInOneGrade()
+    public async Task CreateGradeAsync_ShouldRejectMultipleCriterionDetailsEvenWhenIdsDiffer()
     {
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
         var seed = await SeedAsync(db);
         var service = new GradingService(db, MockUser(seed.SupervisorId, "Lecturer"));
-
-        await Assert.ThrowsAsync<ArgumentException>(() =>
-            service.CreateGradeAsync(new CreateGradeRequest
+        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateGradeAsync(new CreateGradeRequest
+        {
+            TopicRegistrationId = seed.RegistrationId,
+            Details = new List<GradeDetailRequest>
             {
-                TopicRegistrationId = seed.RegistrationId,
-                Details = new List<GradeDetailRequest>
-                {
-                    new() { CriteriaId = seed.CriteriaId, Score = 8 },
-                    new() { CriteriaId = seed.CriteriaId, Score = 9 }
-                }
-            }));
-
+                new() { CriteriaId = seed.CriteriaId, Score = 9 },
+                new() { CriteriaId = Guid.NewGuid(), Score = 8 }
+            }
+        }));
         Assert.Empty(await db.Grades.ToListAsync());
     }
 
@@ -191,10 +179,10 @@ public sealed class GradingBusinessRuleTests
         var seed = await SeedAsync(db);
 
         var chairmanService = new GradingService(db, MockUser(seed.ChairmanId, "Lecturer"));
-        var chairman = await chairmanService.CreateGradeAsync(ManualRequest(seed.RegistrationId, 8.5));
+        var chairman = await chairmanService.CreateGradeAsync(ManualRequest(seed.RegistrationId, 85));
 
         var reviewerService = new GradingService(db, MockUser(seed.ReviewerId, "Lecturer"));
-        var reviewer = await reviewerService.CreateGradeAsync(ManualRequest(seed.RegistrationId, 9.5));
+        var reviewer = await reviewerService.CreateGradeAsync(ManualRequest(seed.RegistrationId, 95));
 
         Assert.Equal("Chairman", chairman.EvaluationType);
         Assert.Equal("Reviewer", reviewer.EvaluationType);
@@ -211,10 +199,10 @@ public sealed class GradingBusinessRuleTests
         var adminService = new GradingService(db, MockUser(adminId, "Admin"));
 
         var supervisorService = new GradingService(db, MockUser(seed.SupervisorId, "Lecturer"));
-        var supervisor = await supervisorService.CreateGradeAsync(ManualRequest(seed.RegistrationId, 9));
+        var supervisor = await supervisorService.CreateGradeAsync(ManualRequest(seed.RegistrationId, 90));
 
         var chairmanService = new GradingService(db, MockUser(seed.ChairmanId, "Lecturer"));
-        var chairman = await chairmanService.CreateGradeAsync(ManualRequest(seed.RegistrationId, 8));
+        var chairman = await chairmanService.CreateGradeAsync(ManualRequest(seed.RegistrationId, 80));
 
         await adminService.LockGradeAsync(supervisor.Id);
         await adminService.LockGradeAsync(chairman.Id);
@@ -222,17 +210,17 @@ public sealed class GradingBusinessRuleTests
         var incomplete = await adminService.GetFinalGradeByRegistrationAsync(seed.RegistrationId);
         Assert.False(incomplete.IsComplete);
         Assert.Null(incomplete.FinalScore);
-        Assert.Equal(9, incomplete.SupervisorScore);
-        Assert.Equal(8, incomplete.ChairmanScore);
+        Assert.Equal(90, incomplete.SupervisorScore);
+        Assert.Equal(80, incomplete.ChairmanScore);
         Assert.Null(incomplete.ReviewerScore);
 
         var reviewerService = new GradingService(db, MockUser(seed.ReviewerId, "Lecturer"));
-        var reviewer = await reviewerService.CreateGradeAsync(ManualRequest(seed.RegistrationId, 10));
+        var reviewer = await reviewerService.CreateGradeAsync(ManualRequest(seed.RegistrationId, 100));
         await adminService.LockGradeAsync(reviewer.Id);
 
         var complete = await adminService.GetFinalGradeByRegistrationAsync(seed.RegistrationId);
         Assert.True(complete.IsComplete);
-        Assert.Equal(9, complete.FinalScore);
+        Assert.Equal(90, complete.FinalScore);
     }
 
     [Fact]
@@ -241,7 +229,7 @@ public sealed class GradingBusinessRuleTests
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
         var seed = await SeedAsync(db);
         var supervisor = new GradingService(db, MockUser(seed.SupervisorId, "Lecturer"));
-        await supervisor.CreateGradeAsync(ManualRequest(seed.RegistrationId, 8.5));
+        await supervisor.CreateGradeAsync(ManualRequest(seed.RegistrationId, 85));
 
         var student = new GradingService(db, MockUser(seed.StudentId, "Student"));
 
@@ -260,9 +248,9 @@ public sealed class GradingBusinessRuleTests
         var chairman = new GradingService(db, MockUser(seed.ChairmanId, "Lecturer"));
         var reviewer = new GradingService(db, MockUser(seed.ReviewerId, "Lecturer"));
 
-        var supervisorGrade = await supervisor.CreateGradeAsync(ManualRequest(seed.RegistrationId, 8));
-        var chairmanGrade = await chairman.CreateGradeAsync(ManualRequest(seed.RegistrationId, 9));
-        var reviewerGrade = await reviewer.CreateGradeAsync(ManualRequest(seed.RegistrationId, 10));
+        var supervisorGrade = await supervisor.CreateGradeAsync(ManualRequest(seed.RegistrationId, 80));
+        var chairmanGrade = await chairman.CreateGradeAsync(ManualRequest(seed.RegistrationId, 90));
+        var reviewerGrade = await reviewer.CreateGradeAsync(ManualRequest(seed.RegistrationId, 100));
         await admin.LockGradeAsync(supervisorGrade.Id);
         await admin.LockGradeAsync(chairmanGrade.Id);
         await admin.LockGradeAsync(reviewerGrade.Id);
@@ -271,9 +259,33 @@ public sealed class GradingBusinessRuleTests
         var result = await student.GetFinalGradeByRegistrationAsync(seed.RegistrationId);
 
         Assert.True(result.IsComplete);
-        Assert.Equal(9d, result.FinalScore);
+        Assert.Equal(90d, result.FinalScore);
+        Assert.True(result.IsPassed);
+        Assert.Equal("Pass", result.ResultStatus);
     }
 
+    [Fact]
+    public async Task GetFinalGradeByRegistrationAsync_ShouldFailWhenAverageIsExactlyForty()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db);
+        var admin = new GradingService(db, MockUser(Guid.NewGuid(), "Admin"));
+        var supervisor = new GradingService(db, MockUser(seed.SupervisorId, "Lecturer"));
+        var chairman = new GradingService(db, MockUser(seed.ChairmanId, "Lecturer"));
+        var reviewer = new GradingService(db, MockUser(seed.ReviewerId, "Lecturer"));
+        var grades = new[]
+        {
+            await supervisor.CreateGradeAsync(ManualRequest(seed.RegistrationId, 40)),
+            await chairman.CreateGradeAsync(ManualRequest(seed.RegistrationId, 40)),
+            await reviewer.CreateGradeAsync(ManualRequest(seed.RegistrationId, 40))
+        };
+        foreach (var grade in grades) await admin.LockGradeAsync(grade.Id);
+
+        var result = await admin.GetFinalGradeByRegistrationAsync(seed.RegistrationId);
+        Assert.Equal(40, result.FinalScore);
+        Assert.False(result.IsPassed);
+        Assert.Equal("Fail", result.ResultStatus);
+    }
     [Fact]
     public async Task GetFinalGradeByRegistrationAsync_ShouldDenyStudentWhoDoesNotOwnRegistration()
     {
@@ -296,88 +308,76 @@ public sealed class GradingBusinessRuleTests
     }
 
     [Fact]
-    public async Task UpdateGradeAsync_ShouldPreserveExistingDetails_WhenReplacementScoreIsInvalid()
+    public async Task UpdateGradeAsync_ShouldPreserveExistingTotalScore_WhenReplacementScoreIsInvalid()
     {
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
         var seed = await SeedAsync(db);
         var supervisorService = new GradingService(db, MockUser(seed.SupervisorId, "Lecturer"));
+        var grade = await supervisorService.CreateGradeAsync(ManualRequest(seed.RegistrationId, 85));
 
-        var grade = await supervisorService.CreateGradeAsync(new CreateGradeRequest
-        {
-            TopicRegistrationId = seed.RegistrationId,
-            Details = new List<GradeDetailRequest>
-            {
-                new() { CriteriaId = seed.CriteriaId, Score = 8.5, Comment = "Original detail" }
-            }
-        });
+        await Assert.ThrowsAsync<ArgumentException>(() => supervisorService.UpdateGradeAsync(grade.Id,
+            new UpdateGradeRequest { ManualTotalScore = 100.01 }));
 
-        await Assert.ThrowsAsync<ArgumentException>(() =>
-            supervisorService.UpdateGradeAsync(grade.Id, new UpdateGradeRequest
-            {
-                Details = new List<GradeDetailRequest>
-                {
-                    new() { CriteriaId = seed.CriteriaId, Score = -2, Comment = "Invalid replacement" }
-                }
-            }));
-
-        var persistedDetails = await db.GradeDetails.AsNoTracking()
-            .Where(x => x.GradeId == grade.Id)
-            .ToListAsync();
-        Assert.Single(persistedDetails);
-        Assert.Equal(8.5, persistedDetails[0].Score);
-        Assert.Equal("Original detail", persistedDetails[0].Comment);
+        var persisted = await db.Grades.AsNoTracking().SingleAsync(x => x.Id == grade.Id);
+        Assert.Equal(85, persisted.TotalScore);
+        Assert.Empty(await db.GradeDetails.Where(x => x.GradeId == grade.Id).ToListAsync());
     }
 
     [Fact]
-    public async Task CreateGradeAsync_ShouldRejectUnknownEvaluationCriteria()
+    public async Task UpdateGradeAsync_ShouldRejectTopicSupervisorWhoDidNotCreateTheGrade()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db);
+        var chairmanService = new GradingService(db, MockUser(seed.ChairmanId, "Lecturer"));
+        var grade = await chairmanService.CreateGradeAsync(ManualRequest(seed.RegistrationId, 80));
+        var supervisorService = new GradingService(db, MockUser(seed.SupervisorId, "Lecturer"));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            supervisorService.UpdateGradeAsync(grade.Id, new UpdateGradeRequest { ManualTotalScore = 90 }));
+        Assert.Equal(80, (await db.Grades.AsNoTracking().SingleAsync(x => x.Id == grade.Id)).TotalScore);
+    }
+
+    [Fact]
+    public async Task DeleteGradeAsync_ShouldRejectAdministratorWhoDidNotCreateTheGrade()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db);
+        var chairmanService = new GradingService(db, MockUser(seed.ChairmanId, "Lecturer"));
+        var grade = await chairmanService.CreateGradeAsync(ManualRequest(seed.RegistrationId, 8));
+        var adminService = new GradingService(db, MockUser(Guid.NewGuid(), "Admin"));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => adminService.DeleteGradeAsync(grade.Id));
+        Assert.Single(await db.Grades.Where(x => x.Id == grade.Id).ToListAsync());
+    }
+
+    [Fact]
+    public async Task CreateGradeAsync_ShouldRejectLegacyCriteriaPayload()
     {
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
         var seed = await SeedAsync(db);
         var service = new GradingService(db, MockUser(seed.SupervisorId, "Lecturer"));
 
-        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
-            service.CreateGradeAsync(new CreateGradeRequest
-            {
-                TopicRegistrationId = seed.RegistrationId,
-                Details = new List<GradeDetailRequest>
-                {
-                    new() { CriteriaId = Guid.NewGuid(), Score = 5 }
-                }
-            }));
-
+        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateGradeAsync(new CreateGradeRequest
+        {
+            TopicRegistrationId = seed.RegistrationId,
+            Details = new List<GradeDetailRequest> { new() { CriteriaId = Guid.NewGuid(), Score = 50 } }
+        }));
         Assert.Empty(await db.Grades.ToListAsync());
     }
 
     [Fact]
-    public async Task CreateGradeAsync_ShouldCalculateWeightedScoreUsingServerCriteriaWeights()
+    public async Task CreateGradeAsync_ShouldNotCalculateScoreFromEvaluationCriteria()
     {
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
         var seed = await SeedAsync(db);
-        var firstCriteria = await db.EvaluationCriteria.SingleAsync(x => x.Id == seed.CriteriaId);
-        firstCriteria.Weight = 60;
-        var secondCriteria = new EvaluationCriteria
-        {
-            Name = "Documentation",
-            Description = "Report quality",
-            MaxScore = 20,
-            Weight = 40
-        };
-        db.EvaluationCriteria.Add(secondCriteria);
-        await db.SaveChangesAsync();
-
         var service = new GradingService(db, MockUser(seed.SupervisorId, "Lecturer"));
-        var result = await service.CreateGradeAsync(new CreateGradeRequest
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateGradeAsync(new CreateGradeRequest
         {
             TopicRegistrationId = seed.RegistrationId,
-            Details = new List<GradeDetailRequest>
-            {
-                new() { CriteriaId = seed.CriteriaId, Score = 8 },
-                new() { CriteriaId = secondCriteria.Id, Score = 10 }
-            }
-        });
-
-        Assert.Equal(6.8, result.TotalScore);
-        Assert.Equal(2, result.Details.Count);
+            Details = new List<GradeDetailRequest> { new() { CriteriaId = seed.CriteriaId, Score = 90 } }
+        }));
+        Assert.Empty(await db.Grades.ToListAsync());
     }
 
     [Fact]

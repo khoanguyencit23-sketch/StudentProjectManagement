@@ -124,6 +124,8 @@ public sealed class RegistrationServiceTests
         var challenge = await db.OneTimePasswords.SingleAsync();
         Assert.Equal(5, challenge.FailedAttempts);
         Assert.NotNull(challenge.InvalidatedAt);
+        Assert.NotNull(challenge.LockedUntil);
+        Assert.Equal(TimeSpan.FromMinutes(5), challenge.LockedUntil!.Value - challenge.InvalidatedAt!.Value);
     }
 
     [Fact]

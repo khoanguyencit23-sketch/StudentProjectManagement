@@ -12,6 +12,8 @@ public sealed class DefenseCommitteeConfiguration : IEntityTypeConfiguration<Def
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.Name).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.AcademicYear).HasMaxLength(20);
+        builder.Property(x => x.Semester).HasMaxLength(30);
         builder.Property(x => x.Location).HasMaxLength(200);
         builder.Property(x => x.Note).HasMaxLength(500);
 
@@ -60,6 +62,7 @@ public sealed class DefenseSlotConfiguration : IEntityTypeConfiguration<DefenseS
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.Room).HasMaxLength(100);
+        builder.Property(x => x.EndTime);
         builder.Property(x => x.Status).HasMaxLength(50).IsRequired();
 
         builder.HasOne(x => x.Committee)

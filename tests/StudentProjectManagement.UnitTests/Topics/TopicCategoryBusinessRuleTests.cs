@@ -21,6 +21,27 @@ public sealed class TopicCategoryBusinessRuleTests
         return new ApplicationDbContext(options, currentUserService);
     }
 
+    private static async Task AddApprovedLecturerAsync(ApplicationDbContext db, Guid lecturerId)
+    {
+        var role = new Role { Name = nameof(UserRole.Lecturer) };
+        var lecturer = new User
+        {
+            Id = lecturerId,
+            FullName = "Lecturer",
+            Email = "lecturer@example.test"
+        };
+        lecturer.UserRoles.Add(new UserRoleAssignment
+        {
+            UserId = lecturerId,
+            RoleId = role.Id,
+            User = lecturer,
+            Role = role
+        });
+        db.Roles.Add(role);
+        db.Users.Add(lecturer);
+        await db.SaveChangesAsync();
+    }
+
     private static Topic CreateTopic(Guid supervisorId, string title = "Test topic")
     {
         return new Topic
@@ -46,12 +67,7 @@ public sealed class TopicCategoryBusinessRuleTests
         user.Setup(x => x.Role).Returns("Lecturer");
 
         await using var db = CreateDbContext(user.Object);
-        db.Users.Add(new User
-        {
-            Id = lecturerId,
-            FullName = "Lecturer One",
-            Email = "lecturer@example.test"
-        });
+        await AddApprovedLecturerAsync(db, lecturerId);
 
         var web = new Category { Name = "Web Development" };
         var ai = new Category { Name = "Artificial Intelligence" };
@@ -66,6 +82,7 @@ public sealed class TopicCategoryBusinessRuleTests
             Major = "Computer Science",
             Domain = "Software Engineering",
             MaxSlots = 3,
+            SupervisorId = lecturerId,
             CategoryIds = new List<Guid> { web.Id, ai.Id }
         });
 
@@ -84,12 +101,7 @@ public sealed class TopicCategoryBusinessRuleTests
         user.Setup(x => x.Role).Returns("Lecturer");
 
         await using var db = CreateDbContext(user.Object);
-        db.Users.Add(new User
-        {
-            Id = lecturerId,
-            FullName = "Lecturer One",
-            Email = "lecturer@example.test"
-        });
+        await AddApprovedLecturerAsync(db, lecturerId);
         await db.SaveChangesAsync();
 
         var service = new TopicService(db, user.Object);
@@ -100,6 +112,7 @@ public sealed class TopicCategoryBusinessRuleTests
             Major = "Computer Science",
             Domain = "Software Engineering",
             MaxSlots = 3,
+            SupervisorId = lecturerId,
             CategoryIds = new List<Guid> { Guid.NewGuid() }
         };
 
@@ -118,12 +131,7 @@ public sealed class TopicCategoryBusinessRuleTests
         user.Setup(x => x.Role).Returns("Lecturer");
 
         await using var db = CreateDbContext(user.Object);
-        db.Users.Add(new User
-        {
-            Id = lecturerId,
-            FullName = "Lecturer One",
-            Email = "lecturer@example.test"
-        });
+        await AddApprovedLecturerAsync(db, lecturerId);
         var category = new Category { Name = "Web Development" };
         db.Categories.Add(category);
         await db.SaveChangesAsync();
@@ -136,6 +144,7 @@ public sealed class TopicCategoryBusinessRuleTests
             Major = "Computer Science",
             Domain = "Software Engineering",
             MaxSlots = 3,
+            SupervisorId = lecturerId,
             CategoryIds = new List<Guid> { category.Id, category.Id }
         };
 
@@ -195,7 +204,7 @@ public sealed class TopicCategoryBusinessRuleTests
     }
 
     [Fact]
-    public async Task UpdateTopicAsync_ShouldRemoveAllCategories_WhenEmptyListIsProvided()
+    public async Task UpdateTopicAsync_ShouldRejectEmptyCategoryList_AndPreserveExistingCategory()
     {
         var lecturerId = Guid.NewGuid();
         var user = new Mock<ICurrentUserService>();
@@ -221,17 +230,78 @@ public sealed class TopicCategoryBusinessRuleTests
         await db.SaveChangesAsync();
 
         var service = new TopicService(db, user.Object);
-        await service.UpdateTopicAsync(topic.Id, new UpdateTopicRequest
-        {
-            Title = topic.Title,
-            Description = topic.Description,
-            Major = topic.Major,
-            Domain = topic.Domain,
-            MaxSlots = topic.MaxSlots,
-            CategoryIds = new List<Guid>()
-        });
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.UpdateTopicAsync(topic.Id, new UpdateTopicRequest
+            {
+                Title = topic.Title,
+                Description = topic.Description,
+                Major = topic.Major,
+                Domain = topic.Domain,
+                MaxSlots = topic.MaxSlots,
+                CategoryIds = new List<Guid>()
+            }));
 
-        Assert.Empty(await db.TopicCategories.Where(x => x.TopicId == topic.Id).ToListAsync());
+        var preservedLinks = await db.TopicCategories.Where(x => x.TopicId == topic.Id).ToListAsync();
+        Assert.Single(preservedLinks);
+        Assert.Equal(category.Id, preservedLinks[0].CategoryId);
+    }
+
+    [Fact]
+    public async Task UpdateCategoryStatusAsync_ShouldDeactivateCategoryAndWriteAudit()
+    {
+        var adminId = Guid.NewGuid();
+        var user = new Mock<ICurrentUserService>();
+        user.Setup(x => x.UserId).Returns(adminId);
+        user.Setup(x => x.Role).Returns("Admin");
+        await using var db = CreateDbContext(user.Object);
+        var category = new Category { Name = "AI" };
+        db.Categories.Add(category);
+        await db.SaveChangesAsync();
+
+        var service = new TopicService(db, user.Object);
+        await service.UpdateCategoryStatusAsync(category.Id, false);
+
+        Assert.False((await db.Categories.AsNoTracking().SingleAsync(x => x.Id == category.Id)).IsActive);
+        Assert.Empty(await service.GetCategoriesAsync());
+        Assert.Equal(1, await db.AuditLogs.CountAsync(x => x.EntityId == category.Id && x.Action == "CATEGORY_DEACTIVATED"));
+    }
+
+    [Fact]
+    public async Task UpdateCategoryStatusAsync_ShouldRejectDeactivatingLastActiveCategoryOnTopic()
+    {
+        var adminId = Guid.NewGuid();
+        var user = new Mock<ICurrentUserService>();
+        user.Setup(x => x.UserId).Returns(adminId);
+        user.Setup(x => x.Role).Returns("Admin");
+        await using var db = CreateDbContext(user.Object);
+        var category = new Category { Name = "Only Category" };
+        var topic = CreateTopic(Guid.NewGuid());
+        db.Categories.Add(category);
+        db.Topics.Add(topic);
+        db.TopicCategories.Add(new TopicCategory { TopicId = topic.Id, CategoryId = category.Id });
+        await db.SaveChangesAsync();
+
+        var service = new TopicService(db, user.Object);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdateCategoryStatusAsync(category.Id, false));
+
+        Assert.True((await db.Categories.AsNoTracking().SingleAsync(x => x.Id == category.Id)).IsActive);
+        Assert.Empty(await db.AuditLogs.ToListAsync());
+    }
+    [Fact]
+    public async Task UpdateCategoryStatusAsync_ShouldRejectNonAdmin()
+    {
+        var lecturerId = Guid.NewGuid();
+        var user = new Mock<ICurrentUserService>();
+        user.Setup(x => x.UserId).Returns(lecturerId);
+        user.Setup(x => x.Role).Returns("Lecturer");
+        await using var db = CreateDbContext(user.Object);
+        var category = new Category { Name = "AI" };
+        db.Categories.Add(category);
+        await db.SaveChangesAsync();
+
+        var service = new TopicService(db, user.Object);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.UpdateCategoryStatusAsync(category.Id, false));
+        Assert.True((await db.Categories.AsNoTracking().SingleAsync(x => x.Id == category.Id)).IsActive);
     }
 
     [Fact]

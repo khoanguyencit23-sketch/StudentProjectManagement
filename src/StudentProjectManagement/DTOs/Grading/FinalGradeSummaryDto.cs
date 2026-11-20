@@ -10,4 +10,6 @@ public sealed class FinalGradeSummaryDto
     public double? ReviewerScore { get; set; }
     public double? SupervisorScore { get; set; }
     public double? FinalScore { get; set; }
+    public bool? IsPassed { get; set; }
+    public string? ResultStatus { get; set; }
 }

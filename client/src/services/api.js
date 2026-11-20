@@ -104,6 +104,7 @@ export const topicApi = {
     getTopics: (params) => api.get("/api/v1/Topic", { params }),
     getTopicById: (id) => api.get(`/api/v1/Topic/${id}`),
     getCategories: () => api.get("/api/v1/Topic/categories"),
+    updateCategoryStatus: (id, isActive) => api.patch(`/api/v1/Topic/categories/${id}/status`, { isActive }),
     createTopic: (data) => api.post("/api/v1/Topic", data),
     updateTopic: (id, data) => api.put(`/api/v1/Topic/${id}`, data),
     deleteTopic: (id) => api.delete(`/api/v1/Topic/${id}`),
@@ -114,6 +115,16 @@ export const topicApi = {
     getMyApplications: () => api.get("/api/v1/Topic/my-applications"),
     getAllApplications: () => api.get("/api/v1/Topic/applications"),
     reviewRegistration: (topicId, regId, data) => api.put(`/api/v1/Topic/${topicId}/registrations/${regId}/status`, data),
+};
+
+// ==================== STUDENT GROUPS API ====================
+export const groupApi = {
+    createGroup: (data) => api.post("/api/v1/Groups", data),
+    getMyGroups: () => api.get("/api/v1/Groups/my"),
+    getMyInvitations: () => api.get("/api/v1/Groups/invitations"),
+    inviteMember: (groupId, data) => api.post(`/api/v1/Groups/${groupId}/invitations`, data),
+    respondToInvitation: (memberId, accept) => api.post(`/api/v1/Groups/invitations/${memberId}/respond`, { accept }),
+    removeMember: (groupId, studentId) => api.delete(`/api/v1/Groups/${groupId}/members/${studentId}`),
 };
 
 // ==================== MILESTONES API ====================
@@ -134,8 +145,10 @@ export const progressApi = {
     createTask: (milestoneId, data) => api.post(`/api/v1/milestones/${milestoneId}/tasks`, data),
     updateTask: (id, data) => api.put(`/api/v1/tasks/${id}`, data),
     updateTaskProgress: (id, data) => api.patch(`/api/v1/tasks/${id}/progress`, data),
+    unblockTask: (id) => api.patch(`/api/v1/tasks/${id}/unblock`),
     submitTaskForReview: (id) => api.post(`/api/v1/tasks/${id}/submit-review`),
     reviewTask: (id, data) => api.patch(`/api/v1/tasks/${id}/review`, data),
+    markTaskUncomplete: (id, reason) => api.patch(`/api/v1/tasks/${id}/uncomplete`, { reason }),
     addFeedback: (id, data) => api.post(`/api/v1/tasks/${id}/feedback`, data),
     replyFeedback: (id, data) => api.post(`/api/v1/tasks/${id}/feedback/replies`, data),
     getFeedback: (id) => api.get(`/api/v1/tasks/${id}/feedback`),
@@ -160,10 +173,12 @@ export const gradingApi = {
     createGrade: (data) => api.post("/api/v1/Grading", data),
     updateGrade: (id, data) => api.put(`/api/v1/Grading/${id}`, data),
     deleteGrade: (id) => api.delete(`/api/v1/Grading/${id}`),
+    lockGrade: (id) => api.put(`/api/v1/Grading/${id}/lock`),
 };
 
 // ==================== DEFENSE SCHEDULE API ====================
 export const defenseApi = {
+    getMySchedule: () => api.get("/api/v1/DefenseSchedule/my"),
     getCommittees: () => api.get("/api/v1/DefenseSchedule/committees"),
     getCommitteeById: (id) => api.get(`/api/v1/DefenseSchedule/committees/${id}`),
     createCommittee: (data) => api.post("/api/v1/DefenseSchedule/committees", data),
@@ -176,9 +191,9 @@ export const defenseApi = {
 
 // ==================== STATISTICS API ====================
 export const statsApi = {
-    getDashboardStats: () => api.get("/api/v1/Statistics/dashboard"),
-    getTopicSummaries: () => api.get("/api/v1/Statistics/topics-summary"),
-    downloadPdfReport: () => api.get("/api/v1/Statistics/report/pdf", { responseType: "blob" }),
+    getDashboardStats: (params) => api.get("/api/v1/Statistics/dashboard", { params }),
+    getTopicSummaries: (params) => api.get("/api/v1/Statistics/topics-summary", { params }),
+    downloadPdfReport: (params) => api.get("/api/v1/Statistics/report/pdf", { params, responseType: "blob" }),
 };
 
 // ==================== DEPARTMENT API ====================

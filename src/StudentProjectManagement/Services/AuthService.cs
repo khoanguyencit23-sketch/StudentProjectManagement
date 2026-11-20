@@ -179,28 +179,45 @@ public sealed class AuthService : IAuthService
     {
         var normalizedEmail = NormalizeEmail(request.Email);
         var user = await LoadUserByEmailAsync(normalizedEmail, cancellationToken);
+        var now = DateTimeOffset.UtcNow;
 
-        if (user is null || user.PasswordHash is null ||
-            !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+        if (user is null)
         {
-            await RecordFailedLoginAsync(normalizedEmail, user?.Id, "INVALID_CREDENTIALS", cancellationToken);
+            await RecordFailedLoginAsync(normalizedEmail, null, "INVALID_CREDENTIALS", cancellationToken);
             throw new UnauthorizedAccessException("Email or password is incorrect.");
         }
 
-        if (user.AccountStatus != AccountStatus.Active)
+        if (user.LoginLockedUntil is DateTimeOffset lockedUntil && lockedUntil > now)
+            throw new UnauthorizedAccessException("Email/password login is temporarily locked. Please try again after the lock expires.");
+
+        if (user.LoginLockedUntil.HasValue && user.LoginLockedUntil <= now)
         {
-            await RecordFailedLoginAsync(normalizedEmail, user.Id, "ACCOUNT_LOCKED", cancellationToken);
-            throw new UnauthorizedAccessException("This account is locked.");
-        }
-        if (user.EmailVerificationStatus != EmailVerificationStatus.Verified)
-        {
-            await RecordFailedLoginAsync(normalizedEmail, user.Id, "EMAIL_NOT_VERIFIED", cancellationToken);
-            throw new UnauthorizedAccessException("Please verify your email before signing in.");
+            user.LoginLockedUntil = null;
+            user.FailedLoginAttempts = 0;
         }
 
-        // BR-ACC-08/22: Pending and Rejected users can sign in, but receive only a restricted role claim.
+        if (user.PasswordHash is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+        {
+            user.FailedLoginAttempts = Math.Min(user.FailedLoginAttempts + 1, 5);
+            if (user.FailedLoginAttempts >= 5)
+                user.LoginLockedUntil = now.AddMinutes(5);
+
+            AddAudit("LOGIN_FAILED", user.Id, new { Reason = "INVALID_CREDENTIALS", user.FailedLoginAttempts, user.LoginLockedUntil });
+            await _dbContext.SaveChangesAsync(cancellationToken);
+            throw new UnauthorizedAccessException(user.LoginLockedUntil.HasValue
+                ? "Too many incorrect password attempts. Email/password login is locked for 5 minutes."
+                : "Email or password is incorrect.");
+        }
+
+        if (user.AccountStatus != AccountStatus.Active)
+            throw new UnauthorizedAccessException("This account is locked.");
+        if (user.EmailVerificationStatus != EmailVerificationStatus.Verified)
+            throw new UnauthorizedAccessException("Please verify your email before signing in.");
+
+        user.FailedLoginAttempts = 0;
+        user.LoginLockedUntil = null;
         var roleName = GetAuthenticationRoleName(user);
-        AddAudit("LOGIN_SUCCEEDED", user.Id, new { Method = "Password" });
+        AddAudit("LOGIN_SUCCEEDED", user.Id, new { Method = "Password", LoginFailureCounterReset = true });
         return await IssueTokensAsync(user, roleName, cancellationToken);
     }
 

@@ -22,17 +22,18 @@ public sealed class DefenseScheduleControllerAuthorizationTests
     [InlineData(nameof(DefenseScheduleController.RemoveMember))]
     [InlineData(nameof(DefenseScheduleController.AssignSlot))]
     [InlineData(nameof(DefenseScheduleController.UpdateSlotStatus))]
-    public void ScheduleManagementActions_ShouldRequireLecturerOrAdmin(string actionName)
+    public void ScheduleManagementActions_ShouldRequireAdmin(string actionName)
     {
         var authorization = GetAction(actionName).GetCustomAttribute<AuthorizeAttribute>();
 
         Assert.NotNull(authorization);
-        Assert.Equal("Lecturer,Admin", authorization.Roles);
+        Assert.Equal("Admin", authorization.Roles);
     }
 
     [Theory]
     [InlineData(nameof(DefenseScheduleController.GetCommittees))]
     [InlineData(nameof(DefenseScheduleController.GetCommitteeById))]
+    [InlineData(nameof(DefenseScheduleController.GetMySchedule))]
     public void ReadActions_ShouldInheritApprovedAccountPolicy(string actionName)
     {
         var method = GetAction(actionName);

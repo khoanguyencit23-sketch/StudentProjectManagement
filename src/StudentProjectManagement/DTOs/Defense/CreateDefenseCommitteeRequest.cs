@@ -19,6 +19,12 @@ public sealed class CreateDefenseCommitteeRequest
     [Required]
     public DateTimeOffset DefenseDate { get; set; }
 
+    [MaxLength(20)]
+    public string? AcademicYear { get; set; }
+
+    [MaxLength(30)]
+    public string? Semester { get; set; }
+
     [MaxLength(200)]
     public string? Location { get; set; }
 
@@ -35,6 +41,8 @@ public sealed class AssignDefenseSlotRequest
 
     [Required]
     public DateTimeOffset ScheduledTime { get; set; }
+
+    public DateTimeOffset? EndTime { get; set; }
 
     [MaxLength(100)]
     public string? Room { get; set; }

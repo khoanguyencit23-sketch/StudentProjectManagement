@@ -4,6 +4,7 @@ import "./topics.css";
 
 const emptyForm = {
     title: "",
+    supervisorId: "",
     department: "Computer Science",
     domain: "Web Development",
     categoryIds: [],
@@ -20,6 +21,7 @@ function AdminTopics() {
     const [statusFilter, setStatusFilter] = useState("All");
     const [departmentFilter, setDepartmentFilter] = useState("All");
     const [categories, setCategories] = useState([]);
+    const [supervisors, setSupervisors] = useState([]);
     const [categoryFilter, setCategoryFilter] = useState([]);
 
     const [showModal, setShowModal] = useState(false);
@@ -41,6 +43,7 @@ function AdminTopics() {
                     items.map((t) => ({
                         id: t.id,
                         title: t.title,
+                        supervisorId: t.supervisorId,
                         department: t.major || "Computer Science",
                         domain: t.domain || "Web Development",
                         categories: Array.isArray(t.categories) ? t.categories : [],
@@ -75,6 +78,16 @@ function AdminTopics() {
         }
     }, []);
 
+    const loadSupervisors = useCallback(async () => {
+        try {
+            const res = await topicApi.getSupervisors();
+            const items = res.data?.data || res.data || [];
+            if (Array.isArray(items)) setSupervisors(items);
+        } catch {
+            setSupervisors([]);
+        }
+    }, []);
+
     useEffect(() => {
         loadTopics();
     }, [loadTopics]);
@@ -82,6 +95,10 @@ function AdminTopics() {
     useEffect(() => {
         loadCategories();
     }, [loadCategories]);
+
+    useEffect(() => {
+        loadSupervisors();
+    }, [loadSupervisors]);
 
     const filteredTopics = useMemo(() => {
         const keyword = search.toLowerCase();
@@ -115,7 +132,7 @@ function AdminTopics() {
 
     const openAddModal = () => {
         setEditingTopic(null);
-        setFormData(emptyForm);
+        setFormData({ ...emptyForm, supervisorId: supervisors[0]?.id || "" });
         setFormError("");
         setShowModal(true);
     };
@@ -124,6 +141,7 @@ function AdminTopics() {
         setEditingTopic(topic);
         setFormData({
             title: topic.title,
+            supervisorId: topic.supervisorId || "",
             department: topic.department,
             domain: topic.domain,
             categoryIds: (topic.categories || []).map((category) => category.id),
@@ -174,6 +192,14 @@ function AdminTopics() {
             setFormError("Please fill in the topic title.");
             return;
         }
+        if (!formData.supervisorId) {
+            setFormError("Please assign an approved Lecturer as the topic Supervisor.");
+            return;
+        }
+        if (formData.categoryIds.length === 0) {
+            setFormError("Select at least one active Category.");
+            return;
+        }
 
         const maxSlotsNum = parseInt(formData.maxSlots, 10) || 1;
         setSubmitting(true);
@@ -182,6 +208,7 @@ function AdminTopics() {
         try {
             const payload = {
                 title: formData.title.trim(),
+                supervisorId: formData.supervisorId,
                 description: formData.description.trim() || formData.title.trim(),
                 major: formData.department.trim(),
                 domain: formData.domain.trim() || "Web Development",
@@ -482,6 +509,22 @@ function AdminTopics() {
                         </div>
 
                         <form onSubmit={handleSubmit}>
+                            <div className="at-form-group">
+                                <label>Assigned Supervisor *</label>
+                                <select
+                                    name="supervisorId"
+                                    value={formData.supervisorId}
+                                    onChange={handleInputChange}
+                                    required
+                                >
+                                    <option value="">Select an approved Lecturer</option>
+                                    {supervisors.map((supervisor) => (
+                                        <option key={supervisor.id} value={supervisor.id}>
+                                            {supervisor.fullName} ({supervisor.email})
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
                             <div className="at-form-group">
                                 <label>Topic Title *</label>
                                 <input

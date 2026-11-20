@@ -12,6 +12,8 @@ public sealed class DefenseSlot : BaseEntity
 
     public DateTimeOffset ScheduledTime { get; set; }
 
+    public DateTimeOffset? EndTime { get; set; }
+
     public string? Room { get; set; }
 
     /// <summary>Trạng thái: Scheduled | Completed | Cancelled.</summary>

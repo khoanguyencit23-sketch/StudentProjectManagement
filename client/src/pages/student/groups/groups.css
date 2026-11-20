@@ -1,0 +1,30 @@
+.student-groups-page{max-width:1180px;margin:0 auto;color:#1e293b}
+.groups-page-header,.groups-section-title,.groups-invitation,.groups-input-row,.groups-actions{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.groups-page-header{margin-bottom:24px}.groups-page-header span,.groups-card header small{color:#64748b;font-size:11px;font-weight:700;letter-spacing:1px}
+.groups-page-header h1{margin:4px 0;color:#102e4b;font-size:30px}.groups-page-header p,.groups-panel>div>p,.groups-section-title p{margin:4px 0 0;color:#64748b;font-size:13px}
+.groups-page-header button,.groups-input-row button,.groups-actions button{border:0;border-radius:7px;padding:10px 14px;background:#1769aa;color:#fff;font-weight:600;cursor:pointer}
+.groups-page-header button:disabled,.groups-input-row button:disabled,.groups-actions button:disabled{opacity:.6;cursor:not-allowed}
+.groups-panel,.groups-card,.groups-empty{padding:20px;border:1px solid #e2e8f0;border-radius:12px;background:#fff;box-shadow:0 3px 12px rgba(15,41,66,.04)}
+.groups-panel{margin-bottom:18px}.groups-panel h2,.groups-section-title h2{margin:0;color:#153451;font-size:18px}
+.groups-create-form,.groups-invite-form{margin-top:16px}.groups-create-form label,.groups-invite-form label{display:block;margin-bottom:7px;font-size:12px;font-weight:600;color:#334155}
+.groups-input-row input{flex:1;min-width:0;height:40px;border:1px solid #cbd5e1;border-radius:7px;padding:0 11px;color:#1e293b}
+.groups-input-row input:focus{outline:2px solid #d5eafa;border-color:#1769aa}
+.groups-section-title{margin-bottom:12px}.groups-section-title>span{padding:4px 9px;border-radius:20px;background:#edf4fa;color:#1769aa;font-size:12px;font-weight:700}
+.groups-invitation{padding:13px 0;border-top:1px solid #edf1f5}.groups-invitation p{margin:4px 0 0;color:#64748b;font-size:12px}
+.groups-secondary{background:#e8eef4!important;color:#334155!important}
+.groups-your-groups{margin-top:26px}.groups-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.groups-card{min-width:0}.groups-card header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.groups-card h3{margin:4px 0;color:#12314f;font-size:18px}
+.groups-active{padding:5px 9px;border-radius:20px;background:#e8f5ed;color:#237044;font-size:11px;font-weight:700}
+.groups-leader{margin:12px 0;color:#64748b;font-size:12px}.groups-leader strong{color:#24364b}
+.groups-members-title{display:flex;justify-content:space-between;padding:12px 0 9px;border-top:1px solid #edf1f5;font-size:12px}.groups-members-title span{color:#64748b}
+.groups-member{display:flex;align-items:center;gap:9px;margin:10px 0;min-width:0}
+.groups-avatar{display:grid;flex:0 0 32px;width:32px;height:32px;place-items:center;border-radius:50%;background:#e5f1ff;color:#1769aa;font-size:12px;font-weight:700}
+.groups-member-detail{display:flex;flex:1;flex-direction:column;gap:3px;min-width:0}.groups-member-detail strong{overflow:hidden;color:#334155;font-size:12px;text-overflow:ellipsis;white-space:nowrap}.groups-member-detail small,.groups-member-badges small{color:#8292a6;font-size:10px}
+.groups-member-badges{display:flex;flex-direction:column;align-items:flex-end;gap:3px}.groups-status{padding:3px 7px;border-radius:12px;background:#edf4fa;color:#1769aa;font-size:10px;font-weight:700}
+.groups-status.status-joined{background:#e8f5ed;color:#237044}.groups-status.status-invited{background:#fff4db;color:#8c5a05}
+.groups-remove{border:0;background:transparent;color:#b42318;font-size:11px;cursor:pointer}
+.groups-invite-form{padding-top:14px;border-top:1px solid #edf1f5}.groups-invite-form small{display:block;margin-top:6px;color:#8292a6;font-size:10px}
+.groups-empty{padding:24px;text-align:center;color:#64748b;font-size:13px}.groups-empty h3{margin:0 0 5px;color:#334155}.groups-empty p,.groups-empty-text{margin:0;color:#64748b;font-size:13px}
+.groups-message{padding:10px 13px;margin-bottom:15px;border-radius:7px;font-size:13px}.groups-error{background:#fff1f2;border:1px solid #fecaca;color:#b42318}.groups-success{background:#effaf3;border:1px solid #b7e4c7;color:#237044}
+.groups-scope-note{margin:18px 0 0;color:#64748b;font-size:12px;line-height:1.6}
+@media(max-width:640px){.groups-page-header,.groups-invitation{align-items:flex-start;flex-direction:column}.groups-input-row{align-items:stretch;flex-direction:column}.groups-grid{grid-template-columns:1fr}}

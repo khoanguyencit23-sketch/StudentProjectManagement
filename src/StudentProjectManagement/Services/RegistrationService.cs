@@ -100,6 +100,9 @@ public sealed class RegistrationService : IRegistrationService
                 .OrderByDescending(x => x.CreatedAt)
                 .FirstOrDefaultAsync(cancellationToken);
 
+            if (latestChallenge?.LockedUntil is DateTimeOffset lockedUntil && lockedUntil > now)
+                throw new InvalidOperationException("OTP verification and resend are temporarily locked for 5 minutes.");
+
             if (latestChallenge is not null && latestChallenge.ResendAvailableAt > now)
             {
                 var remainingSeconds = Math.Max(
@@ -182,6 +185,18 @@ public sealed class RegistrationService : IRegistrationService
 
         await ExecuteSerializableTransactionAsync(async () =>
         {
+            var latestChallenge = await _dbContext.OneTimePasswords
+                .Where(x => x.NormalizedEmail == normalizedEmail &&
+                            x.Purpose == OtpPurpose.RegistrationEmailVerification)
+                .OrderByDescending(x => x.CreatedAt)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (latestChallenge?.LockedUntil is DateTimeOffset lockedUntil && lockedUntil > now)
+            {
+                validationError = "OTP verification is temporarily locked for 5 minutes.";
+                return;
+            }
+
             var challenge = await _dbContext.OneTimePasswords
                 .Where(x => x.NormalizedEmail == normalizedEmail &&
                             x.UniversityId == university.Id &&
@@ -221,6 +236,7 @@ public sealed class RegistrationService : IRegistrationService
                 if (challenge.FailedAttempts >= challenge.MaxAttempts)
                 {
                     challenge.InvalidatedAt = now;
+                    challenge.LockedUntil = now.AddMinutes(5);
                 }
 
                 await _dbContext.SaveChangesAsync(cancellationToken);

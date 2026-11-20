@@ -27,10 +27,21 @@ public sealed class TopicControllerAuthorizationTests
     [InlineData(nameof(TopicController.Create))]
     [InlineData(nameof(TopicController.Update))]
     [InlineData(nameof(TopicController.Delete))]
+    [InlineData(nameof(TopicController.ReviewRegistration))]
+    [InlineData(nameof(TopicController.UpdateCategoryStatus))]
+    public void AdministrativeTopicActions_ShouldRestrictToAdmins(string actionName)
+    {
+        var authorization = GetAction(actionName).GetCustomAttribute<AuthorizeAttribute>();
+
+        Assert.NotNull(authorization);
+        Assert.Equal("Admin", authorization.Roles);
+        Assert.Null(authorization.Policy);
+    }
+
+    [Theory]
     [InlineData(nameof(TopicController.GetAllApplications))]
     [InlineData(nameof(TopicController.GetRegistrations))]
-    [InlineData(nameof(TopicController.ReviewRegistration))]
-    public void LecturerAndAdminActions_ShouldRestrictRoles(string actionName)
+    public void LecturerReadActions_ShouldAllowLecturersAndAdmins(string actionName)
     {
         var authorization = GetAction(actionName).GetCustomAttribute<AuthorizeAttribute>();
 

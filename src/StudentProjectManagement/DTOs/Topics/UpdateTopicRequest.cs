@@ -25,6 +25,8 @@ public sealed class UpdateTopicRequest
 
     public TopicStatus? Status { get; set; }
 
-    /// <summary>Null keeps the current categories; an empty list removes all links.</summary>
+    public Guid? SupervisorId { get; set; }
+
+    /// <summary>Null keeps current links; a non-empty list replaces them. Topics must retain at least one active Category.</summary>
     public List<Guid>? CategoryIds { get; set; }
 }

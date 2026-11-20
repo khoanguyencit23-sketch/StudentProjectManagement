@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using System.Data;
+using System.Text.Json;
 using StudentProjectManagement.DTOs.Common;
 using StudentProjectManagement.Services.Interfaces;
 using StudentProjectManagement.DTOs.Topics;
@@ -112,6 +114,10 @@ public sealed class TopicService : ITopicService
             throw new KeyNotFoundException($"Topic with ID '{id}' was not found.");
         }
 
+        var isAdmin = string.Equals(_currentUserService.Role, "Admin", StringComparison.OrdinalIgnoreCase);
+        if (topic.IsStudentProposal && !isAdmin && topic.ProposedByStudentId != _currentUserService.UserId)
+            throw new UnauthorizedAccessException("You do not have permission to view this private student proposal.");
+
         return MapToDto(topic);
     }
 
@@ -124,8 +130,23 @@ public sealed class TopicService : ITopicService
             throw new UnauthorizedAccessException("User is not authenticated.");
         }
 
+        if (request.SupervisorId == Guid.Empty)
+            throw new ArgumentException("A Lecturer must be assigned as the topic Supervisor.");
+
+        var assignedSupervisor = await _context.Users
+            .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
+            .SingleOrDefaultAsync(u => u.Id == request.SupervisorId, cancellationToken);
+
+        if (assignedSupervisor is null ||
+            assignedSupervisor.AccountStatus != AccountStatus.Active ||
+            assignedSupervisor.ApprovalStatus != ApprovalStatus.Approved ||
+            assignedSupervisor.EmailVerificationStatus != EmailVerificationStatus.Verified ||
+            !assignedSupervisor.UserRoles.Any(ur => ur.Role.Name == nameof(UserRole.Lecturer)))
+            throw new ArgumentException("The selected Supervisor must be an active, approved and verified Lecturer.");
+
         // Validate category references before creating the Topic so invalid requests
         // cannot leave an orphan Topic row behind.
+        EnsureAtLeastOneCategory(request.CategoryIds);
         await ValidateCategoryIdsAsync(request.CategoryIds, cancellationToken);
 
         var topic = new Topic
@@ -137,7 +158,7 @@ public sealed class TopicService : ITopicService
             MaxSlots = request.MaxSlots,
             CurrentSlots = 0,
             Status = TopicStatus.OpenForRegistration,
-            SupervisorId = currentUserId
+            SupervisorId = request.SupervisorId
         };
 
         _context.Topics.Add(topic);
@@ -184,7 +205,38 @@ public sealed class TopicService : ITopicService
         // Validate before changing Topic fields or removing existing links.
         if (request.CategoryIds is not null)
         {
+            EnsureAtLeastOneCategory(request.CategoryIds);
             await ValidateCategoryIdsAsync(request.CategoryIds, cancellationToken);
+        }
+
+        if (request.SupervisorId.HasValue && request.SupervisorId.Value != topic.SupervisorId)
+        {
+            if (!isAdmin)
+                throw new UnauthorizedAccessException("Only an administrator may reassign a topic Supervisor.");
+
+            var newSupervisor = await _context.Users
+                .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
+                .SingleOrDefaultAsync(u => u.Id == request.SupervisorId.Value, cancellationToken);
+
+            if (newSupervisor is null ||
+                newSupervisor.AccountStatus != AccountStatus.Active ||
+                newSupervisor.ApprovalStatus != ApprovalStatus.Approved ||
+                newSupervisor.EmailVerificationStatus != EmailVerificationStatus.Verified ||
+                !newSupervisor.UserRoles.Any(ur => ur.Role.Name == nameof(UserRole.Lecturer)))
+                throw new ArgumentException("The selected Supervisor must be an active, approved and verified Lecturer.");
+
+            var oldSupervisorId = topic.SupervisorId;
+            topic.SupervisorId = newSupervisor.Id;
+            topic.Supervisor = newSupervisor;
+            _context.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = currentUserId,
+                Action = "TOPIC_SUPERVISOR_REASSIGNED",
+                EntityName = "Topic",
+                EntityId = topic.Id,
+                BeforeData = JsonSerializer.Serialize(new { SupervisorId = oldSupervisorId }),
+                AfterData = JsonSerializer.Serialize(new { SupervisorId = newSupervisor.Id, SupervisorName = newSupervisor.FullName })
+            });
         }
 
         topic.Title = request.Title.Trim();
@@ -329,6 +381,7 @@ public sealed class TopicService : ITopicService
         }
 
         // Validate before creating either the proposed Topic or its registration.
+        EnsureAtLeastOneCategory(request.CategoryIds);
         await ValidateCategoryIdsAsync(request.CategoryIds, cancellationToken);
 
         var hasApproved = await _context.TopicRegistrations
@@ -403,7 +456,7 @@ public sealed class TopicService : ITopicService
         var lecturers = await _context.Users
             .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
             .AsNoTracking()
-            .Where(u => u.UserRoles.Any(ur => ur.Role.Name == lecturerRoleName) && u.AccountStatus == AccountStatus.Active && !u.IsDeleted)
+            .Where(u => u.UserRoles.Any(ur => ur.Role.Name == lecturerRoleName) && u.AccountStatus == AccountStatus.Active && u.ApprovalStatus == ApprovalStatus.Approved && u.EmailVerificationStatus == EmailVerificationStatus.Verified && !u.IsDeleted)
             .OrderBy(u => u.FullName)
             .ToListAsync(cancellationToken);
 
@@ -491,99 +544,79 @@ public sealed class TopicService : ITopicService
         ReviewRegistrationRequest request,
         CancellationToken cancellationToken = default)
     {
-        var topic = await _context.Topics
-            .FirstOrDefaultAsync(t => t.Id == topicId, cancellationToken);
-
-        if (topic is null)
-        {
-            throw new KeyNotFoundException($"Topic with ID '{topicId}' was not found.");
-        }
-
-        var currentUserId = _currentUserService.UserId;
-        var isAdmin = string.Equals(_currentUserService.Role, "Admin", StringComparison.OrdinalIgnoreCase);
-
-        if (!isAdmin && topic.SupervisorId != currentUserId)
-        {
-            throw new UnauthorizedAccessException("Only the topic supervisor or an administrator can review registrations.");
-        }
-
-        var registration = await _context.TopicRegistrations
-            .Include(r => r.Student)
-            .Include(r => r.Topic)
-            .FirstOrDefaultAsync(r => r.Id == registrationId && r.TopicId == topicId, cancellationToken);
-
-        if (registration is null)
-        {
-            throw new KeyNotFoundException($"Registration with ID '{registrationId}' was not found for this topic.");
-        }
+        if (!string.Equals(_currentUserService.Role, "Admin", StringComparison.OrdinalIgnoreCase))
+            throw new UnauthorizedAccessException("Only administrators may review topic registrations.");
 
         var strategy = _context.Database.CreateExecutionStrategy();
-
         return await strategy.ExecuteAsync(async () =>
         {
-            await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+            await using var transaction = await _context.Database.BeginTransactionAsync(
+                IsolationLevel.Serializable, cancellationToken);
+
+            var topic = await _context.Topics.FirstOrDefaultAsync(t => t.Id == topicId, cancellationToken)
+                ?? throw new KeyNotFoundException($"Topic with ID '{topicId}' was not found.");
+            var registration = await _context.TopicRegistrations
+                .Include(r => r.Student)
+                .Include(r => r.Topic)
+                .FirstOrDefaultAsync(r => r.Id == registrationId && r.TopicId == topicId, cancellationToken)
+                ?? throw new KeyNotFoundException($"Registration with ID '{registrationId}' was not found for this topic.");
 
             var oldStatus = registration.Status;
-            registration.ReviewNotes = request.ReviewNotes?.Trim();
+            if (oldStatus != RegistrationStatus.Pending)
+                throw new InvalidOperationException("Only Pending registrations can be reviewed.");
 
+            registration.ReviewNotes = request.ReviewNotes?.Trim();
             if (request.Status == RegistrationStatus.Approved)
             {
-                if (oldStatus != RegistrationStatus.Approved)
+                if (topic.CurrentSlots >= topic.MaxSlots)
+                    throw new InvalidOperationException("Cannot approve registration because topic slots are already full.");
+
+                topic.CurrentSlots += 1;
+                if (topic.CurrentSlots >= topic.MaxSlots) topic.Status = TopicStatus.Assigned;
+                registration.Status = RegistrationStatus.Approved;
+
+                var otherPendingRegistrations = await _context.TopicRegistrations
+                    .Where(r => r.StudentId == registration.StudentId && r.Id != registration.Id && r.Status == RegistrationStatus.Pending)
+                    .ToListAsync(cancellationToken);
+                foreach (var other in otherPendingRegistrations)
                 {
-                    if (topic.CurrentSlots >= topic.MaxSlots)
+                    var previousOtherStatus = other.Status;
+                    other.Status = RegistrationStatus.Rejected;
+                    other.ReviewNotes = "System: Automatically rejected because another topic application was approved.";
+                    _context.AuditLogs.Add(new AuditLog
                     {
-                        throw new InvalidOperationException("Cannot approve registration because topic slots are already full.");
-                    }
-
-                    topic.CurrentSlots += 1;
-                    if (topic.CurrentSlots >= topic.MaxSlots)
-                    {
-                        topic.Status = TopicStatus.Assigned;
-                    }
-
-                    registration.Status = RegistrationStatus.Approved;
-
-                    var otherPendingRegistrations = await _context.TopicRegistrations
-                        .Where(r => r.StudentId == registration.StudentId && r.Id != registration.Id && r.Status == RegistrationStatus.Pending)
-                        .ToListAsync(cancellationToken);
-
-                    foreach (var other in otherPendingRegistrations)
-                    {
-                        other.Status = RegistrationStatus.Rejected;
-                        other.ReviewNotes = "System: Automatically rejected because another topic application was approved.";
-                    }
+                        ActorUserId = _currentUserService.UserId,
+                        Action = "TOPIC_REGISTRATION_AUTO_REJECTED",
+                        EntityName = "TopicRegistration",
+                        EntityId = other.Id,
+                        BeforeData = JsonSerializer.Serialize(new { Status = previousOtherStatus.ToString() }),
+                        AfterData = JsonSerializer.Serialize(new { Status = other.Status.ToString(), other.ReviewNotes })
+                    });
                 }
             }
             else if (request.Status == RegistrationStatus.Rejected)
             {
-                if (oldStatus == RegistrationStatus.Approved)
-                {
-                    topic.CurrentSlots = Math.Max(0, topic.CurrentSlots - 1);
-                    if (topic.Status == TopicStatus.Assigned && topic.CurrentSlots < topic.MaxSlots)
-                    {
-                        topic.Status = topic.IsStudentProposal ? TopicStatus.PendingApproval : TopicStatus.OpenForRegistration;
-                    }
-                }
-
+                if (string.IsNullOrWhiteSpace(registration.ReviewNotes))
+                    throw new ArgumentException("A rejection reason is required.");
                 registration.Status = RegistrationStatus.Rejected;
             }
             else
             {
-                if (oldStatus == RegistrationStatus.Approved)
-                {
-                    topic.CurrentSlots = Math.Max(0, topic.CurrentSlots - 1);
-                    if (topic.Status == TopicStatus.Assigned && topic.CurrentSlots < topic.MaxSlots)
-                    {
-                        topic.Status = topic.IsStudentProposal ? TopicStatus.PendingApproval : TopicStatus.OpenForRegistration;
-                    }
-                }
-
-                registration.Status = RegistrationStatus.Pending;
+                throw new ArgumentException("Registration decision must be Approved or Rejected.");
             }
+
+            _context.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = _currentUserService.UserId,
+                Action = registration.Status == RegistrationStatus.Approved ? "TOPIC_REGISTRATION_APPROVED" : "TOPIC_REGISTRATION_REJECTED",
+                EntityName = "TopicRegistration",
+                EntityId = registration.Id,
+                BeforeData = JsonSerializer.Serialize(new { Status = oldStatus.ToString(), TopicStatus = topic.Status.ToString() }),
+                AfterData = JsonSerializer.Serialize(new { Status = registration.Status.ToString(), TopicStatus = topic.Status.ToString(), registration.ReviewNotes })
+            });
 
             await _context.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-
             return MapRegistrationToDto(registration);
         });
     }
@@ -591,11 +624,54 @@ public sealed class TopicService : ITopicService
     public async Task<IReadOnlyCollection<CategoryDto>> GetCategoriesAsync(
         CancellationToken cancellationToken = default)
     {
-        return await _context.Categories.AsNoTracking().OrderBy(c => c.Name)
+        return await _context.Categories.AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.Name)
             .Select(c => new CategoryDto { Id = c.Id, Name = c.Name })
             .ToListAsync(cancellationToken);
     }
 
+    public async Task UpdateCategoryStatusAsync(Guid categoryId, bool isActive, CancellationToken cancellationToken = default)
+    {
+        if (!string.Equals(_currentUserService.Role, "Admin", StringComparison.OrdinalIgnoreCase))
+            throw new UnauthorizedAccessException("Only administrators may change Category status.");
+
+        var category = await _context.Categories.FirstOrDefaultAsync(x => x.Id == categoryId, cancellationToken)
+            ?? throw new KeyNotFoundException($"Category '{categoryId}' was not found.");
+        if (category.IsActive == isActive)
+            throw new InvalidOperationException("The Category already has the requested status.");
+
+        if (!isActive)
+        {
+            var wouldOrphanTopic = await _context.TopicCategories
+                .Where(link => link.CategoryId == categoryId)
+                .AnyAsync(link => !_context.TopicCategories.Any(other =>
+                    other.TopicId == link.TopicId &&
+                    other.CategoryId != categoryId &&
+                    _context.Categories.Any(otherCategory =>
+                        otherCategory.Id == other.CategoryId && otherCategory.IsActive)), cancellationToken);
+
+            if (wouldOrphanTopic)
+                throw new InvalidOperationException(
+                    "This Category cannot be deactivated because at least one Topic would have no active Category.");
+        }
+
+        var previous = category.IsActive;
+        category.IsActive = isActive;
+        _context.AuditLogs.Add(new AuditLog
+        {
+            ActorUserId = _currentUserService.UserId,
+            Action = isActive ? "CATEGORY_ACTIVATED" : "CATEGORY_DEACTIVATED",
+            EntityName = "Category",
+            EntityId = category.Id,
+            BeforeData = JsonSerializer.Serialize(new { IsActive = previous }),
+            AfterData = JsonSerializer.Serialize(new { IsActive = category.IsActive, category.Name })
+        });
+        await _context.SaveChangesAsync(cancellationToken);
+    }
+    private static void EnsureAtLeastOneCategory(IReadOnlyCollection<Guid>? categoryIds)
+    {
+        if (categoryIds is null || categoryIds.Count == 0)
+            throw new ArgumentException("At least one active Category is required.");
+    }
     private async Task ValidateCategoryIdsAsync(
         IReadOnlyCollection<Guid>? categoryIds,
         CancellationToken cancellationToken)
@@ -612,7 +688,7 @@ public sealed class TopicService : ITopicService
         }
 
         var validCount = await _context.Categories.CountAsync(
-            category => distinctIds.Contains(category.Id),
+            category => category.IsActive && distinctIds.Contains(category.Id),
             cancellationToken);
 
         if (validCount != distinctIds.Count)

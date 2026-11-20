@@ -17,6 +17,7 @@ public sealed class DefenseSlotDto
     public string StudentName { get; set; } = string.Empty;
     public string TopicTitle { get; set; } = string.Empty;
     public DateTimeOffset ScheduledTime { get; set; }
+    public DateTimeOffset EndTime { get; set; }
     public string? Room { get; set; }
     public string Status { get; set; } = string.Empty;
 }
@@ -26,6 +27,8 @@ public sealed class DefenseCommitteeDto
     public Guid Id { get; set; }
     public string Name { get; set; } = string.Empty;
     public DateTimeOffset DefenseDate { get; set; }
+    public string? AcademicYear { get; set; }
+    public string? Semester { get; set; }
     public string? Location { get; set; }
     public string? Note { get; set; }
     public IReadOnlyCollection<CommitteeMemberDto> Members { get; set; } = Array.Empty<CommitteeMemberDto>();

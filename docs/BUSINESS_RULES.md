@@ -97,3 +97,44 @@ Any change to an API, service, entity, migration, or frontend workflow that affe
 1. Preserve the rule ID in the pull request description.
 2. Add or update a unit/integration test for the affected rule.
 3. Update this document if the rule's meaning or enforcement status changes.
+
+## 7. v1.2 hardening overlay (2026-11-21)
+
+The following overlay records the additional edge cases being addressed in `fix/cpms-v1.2-hardening-20261121`. It does not claim that the original v1.2 Group/Assignment requirements are complete.
+
+| ID | Additional rule | Status on hardening branch |
+|---|---|---|
+| AUTH-EDGE-01 | Never log OTP values, plaintext passwords, password hashes or Google ID tokens. | No direct logging of these values found in the reviewed Auth paths; a full-repository logging audit remains required. |
+| AUTH-EDGE-02 | Five failed password attempts lock password login for five minutes; password and OTP counters remain separate. | Implemented with persisted user lockout state; CI and runtime tests required. |
+| AUTH-EDGE-03 | Five invalid OTP attempts lock only the matching purpose for five minutes. | Implemented with persisted purpose-specific lockout state; CI and runtime tests required. |
+| TOP-EDGE-01 | Registration review by Admin uses a serializable transaction and writes AuditLog. | Implemented for the existing single-student registration flow. |
+| TOP-EDGE-02 | At least one active Category must remain associated with each Topic. | Implemented in create/update and Category deactivation validation. |
+| PRO-EDGE-01 | Blocked work cannot be reopened by its assignee; Supervisor must review and reopen. | Implemented as Supervisor-only unblock; Group Leader authority awaits Group model. |
+| PRO-EDGE-02 | Milestone/Project progress uses task weights; completion score is independent of percentage progress. | Implemented; weights default to 1 (equal weighting). |
+| PRO-EDGE-03 | Uncomplete is explicit and has a reason/history; the contribution deduction amount is configurable and is not hardcoded. | Uncomplete state/reason/history and GroupCompletionScore implemented; Member Contribution and deduction setting remain outstanding. |
+| PRO-EDGE-04 | Changing a Milestone deadline must audit old/new values and notify members, without changing task deadlines. | Implemented for approved single-student registrations. |
+| DEF-EDGE-01 | A defense slot lasts 20 minutes and same-day sessions cannot overlap or use different rooms. | Implemented in Admin slot assignment; DefenseDay database aggregate remains outstanding. |
+| DEF-EDGE-02 | Committee roles are exactly Chairman, Reviewer and the Topic's Supervisor. | Implemented at slot assignment; verify committee lifecycle and runtime tests. |
+| REP-EDGE-01 | Admin statistics/report filters are consistent across academicYear, semester, defenseDate, supervisorId, topicId and categoryId. | Implemented for Dashboard, Topic Summary and PDF; XLSX/CSV and export history remain outstanding. |
+| GRADE-EDGE-01 | Official grade is one 0–100 total per evaluator; the completed average uses the three locked roles and Pass requires >40. | Implemented for current single-student registration structure. Group per-student and Absent results remain outstanding. |
+
+
+## 8. Group Management and Supervisor Assignment (GROUP / ASSIGN)
+
+The current hardening increment introduces the Group aggregate and invitation membership foundation. This does **not** mean Group-based TopicRegistration or SupervisorAssignment is complete.
+
+| ID | Business rule | Status |
+|---|---|---|
+| BR-GROUP-01 | A Group has one designated Leader and membership records distinguish Leader from Member. | Enforced in Group entities and create-group service |
+| BR-GROUP-02 | A new group is created with its Leader as the initial Joined member. | Enforced |
+| BR-GROUP-03 | Only an active, approved, email-verified Student account may create a group, invite members, or respond to an invitation. | Enforced in service |
+| BR-GROUP-04 | Only the current Leader may invite or remove members. The invited Student alone may accept or decline an invitation. | Enforced in service and API role policy |
+| BR-GROUP-05 | Invitation lifecycle distinguishes Invited, Joined, Declined and Removed. | Enforced |
+| BR-GROUP-06 | A Student may join only one active group. Serializable service transactions and a filtered unique SQL Server index protect the invariant. | Enforced at service and database layers; concurrency integration test remains required |
+| BR-GROUP-07 | Only current joined members may view group details. | Enforced |
+| BR-GROUP-08 | A group must have at least two Joined members before Topic registration; one active registration per group; registration cancellation belongs to Leader. | Not implemented; TopicRegistration is still single-Student and has no GroupId |
+| BR-ASSIGN-01 | Admin approval creates a SupervisorAssignment in PendingAcceptance; the assigned Lecturer must Accept before Topic closes. | Not implemented |
+| BR-ASSIGN-02 | Cancelling an unaccepted SupervisorAssignment restores the Topic to its open/published state and preserves the assignment audit history. | Not implemented |
+| BR-ASSIGN-03 | Replacing an accepted SupervisorAssignment must use an explicit audited reassignment process; changing Topic.SupervisorId alone is not the assignment lifecycle. | Not implemented |
+
+Group invitation and membership changes write AuditLog events. Group migration is `20261121150000_AddStudentGroups`. Existing single-Student TopicRegistration rows are unchanged by this increment.

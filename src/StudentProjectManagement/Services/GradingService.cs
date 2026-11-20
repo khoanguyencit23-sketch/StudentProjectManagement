@@ -213,6 +213,12 @@ public sealed class GradingService : IGradingService
             SupervisorScore = supervisorGrade?.TotalScore,
             FinalScore = hasAllGrades
                 ? Math.Round((supervisorGrade!.TotalScore + chairmanGrade!.TotalScore + reviewerGrade!.TotalScore) / 3d, 2)
+                : null,
+            IsPassed = hasAllGrades
+                ? Math.Round((supervisorGrade!.TotalScore + chairmanGrade!.TotalScore + reviewerGrade!.TotalScore) / 3d, 2) > 40
+                : null,
+            ResultStatus = hasAllGrades
+                ? (Math.Round((supervisorGrade!.TotalScore + chairmanGrade!.TotalScore + reviewerGrade!.TotalScore) / 3d, 2) > 40 ? "Pass" : "Fail")
                 : null
         };
     }
@@ -221,8 +227,8 @@ public sealed class GradingService : IGradingService
         CreateGradeRequest request,
         CancellationToken cancellationToken = default)
     {
-        if (!IsAdmin && !IsLecturer)
-            throw new UnauthorizedAccessException("Only lecturers or administrators can grade.");
+        if (!IsLecturer)
+            throw new UnauthorizedAccessException("Only an assigned Lecturer may submit an evaluation.");
 
         if (request.TopicRegistrationId == Guid.Empty && request.TopicId.HasValue && request.StudentId.HasValue)
         {
@@ -255,8 +261,8 @@ public sealed class GradingService : IGradingService
                            s.Committee.Members.Any(m => m.LecturerId == currentUserId),
                       cancellationToken);
 
-        if (!IsAdmin && !isSupervisor && !isCouncilMember)
-            throw new UnauthorizedAccessException("Only the topic supervisor or council members can grade this registration.");
+        if (!isSupervisor && !isCouncilMember)
+            throw new UnauthorizedAccessException("Only the topic supervisor, Chairman or Reviewer may grade this registration.");
 
         // Check trùng theo (StudentId, TopicId, EvaluatorId) tức (TopicRegistrationId, GradedBy)
         var existingGrade = await _context.Grades
@@ -283,7 +289,7 @@ public sealed class GradingService : IGradingService
             {
                 var role when string.Equals(role, "Chairman", StringComparison.OrdinalIgnoreCase) => "Chairman",
                 var role when string.Equals(role, "Reviewer", StringComparison.OrdinalIgnoreCase) => "Reviewer",
-                _ => "CouncilMember" // Backward compatibility with existing committees.
+                _ => throw new UnauthorizedAccessException("Only Chairman and Reviewer committee roles may submit an evaluation.")
             };
         }
         else
@@ -291,56 +297,12 @@ public sealed class GradingService : IGradingService
             evalType = "Supervisor";
         }
 
-        double totalScore;
-        List<GradeDetail> details = new();
-        var detailRequests = request.Details ?? new List<GradeDetailRequest>();
-
-        if (detailRequests.Count > 0)
-        {
-            var criteriaIds = detailRequests.Select(d => d.CriteriaId).ToList();
-            if (criteriaIds.Distinct().Count() != criteriaIds.Count)
-                throw new ArgumentException("A grade can contain only one detail per evaluation criterion.");
-            var criteriaList = await _context.EvaluationCriteria
-                .Where(c => criteriaIds.Contains(c.Id))
-                .ToListAsync(cancellationToken);
-
-            foreach (var detailReq in detailRequests)
-            {
-                var criteria = criteriaList.FirstOrDefault(c => c.Id == detailReq.CriteriaId)
-                    ?? throw new KeyNotFoundException($"EvaluationCriteria '{detailReq.CriteriaId}' was not found.");
-
-                ValidateCriteriaDefinition(criteria);
-                ValidateDetailScore(detailReq, criteria);
-
-                details.Add(new GradeDetail
-                {
-                    CriteriaId = detailReq.CriteriaId,
-                    Score = detailReq.Score,
-                    Comment = detailReq.Comment?.Trim(),
-                    Criteria = criteria
-                });
-            }
-
-            // Tính điểm theo trọng số (normalized về 10)
-            var totalWeight = criteriaList.Sum(c => c.Weight);
-            totalScore = totalWeight > 0
-                ? details.Sum(d =>
-                {
-                    var criteria = criteriaList.First(c => c.Id == d.CriteriaId);
-                    return (d.Score / criteria.MaxScore) * criteria.Weight;
-                }) / totalWeight * 10
-                : 0;
-        }
-        else if (request.ManualTotalScore.HasValue)
-        {
-            ValidateManualTotalScore(request.ManualTotalScore.Value);
-            totalScore = request.ManualTotalScore.Value;
-        }
-        else
-        {
-            throw new ArgumentException("Either Details or ManualTotalScore must be provided.");
-        }
-
+        if (request.Details is { Count: > 0 })
+            throw new ArgumentException("Official defense grading accepts one total score only; criterion-level scoring is not supported.");
+        if (!request.ManualTotalScore.HasValue)
+            throw new ArgumentException("A total score from 0 to 100 is required.");
+        ValidateManualTotalScore(request.ManualTotalScore.Value);
+        var totalScore = request.ManualTotalScore.Value;
         var grade = new Grade
         {
             TopicRegistrationId = request.TopicRegistrationId,
@@ -351,11 +313,6 @@ public sealed class GradingService : IGradingService
             Comment = request.Comment?.Trim()
         };
 
-        foreach (var detail in details)
-        {
-            detail.Grade = grade;
-            grade.Details.Add(detail);
-        }
 
         _context.Grades.Add(grade);
         await _context.SaveChangesAsync(cancellationToken);
@@ -386,68 +343,20 @@ public sealed class GradingService : IGradingService
         if (grade.IsLocked)
             throw new InvalidOperationException("Grade is locked and cannot be modified.");
 
-        var currentUserId = _currentUserService.UserId;
-        var isSupervisor = grade.TopicRegistration?.Topic?.SupervisorId == currentUserId;
-        var isGrader = grade.GradedBy == currentUserId;
+        var currentUserId = _currentUserService.UserId
+            ?? throw new UnauthorizedAccessException("Authenticated evaluator is required.");
 
-        if (!IsAdmin && !isSupervisor && !isGrader)
-            throw new UnauthorizedAccessException("Only the grader, topic supervisor, or an administrator can update this grade.");
+        if (grade.GradedBy != currentUserId)
+            throw new UnauthorizedAccessException("Only the lecturer who submitted this grade may update it before it is locked.");
 
-        double totalScore;
-        List<GradeDetail> newDetails = new();
-        var detailRequests = request.Details ?? new List<GradeDetailRequest>();
-
-        if (detailRequests.Count > 0)
-        {
-            var criteriaIds = detailRequests.Select(d => d.CriteriaId).ToList();
-            if (criteriaIds.Distinct().Count() != criteriaIds.Count)
-                throw new ArgumentException("A grade can contain only one detail per evaluation criterion.");
-            var criteriaList = await _context.EvaluationCriteria
-                .Where(c => criteriaIds.Contains(c.Id))
-                .ToListAsync(cancellationToken);
-
-            foreach (var detailReq in detailRequests)
-            {
-                var criteria = criteriaList.FirstOrDefault(c => c.Id == detailReq.CriteriaId)
-                    ?? throw new KeyNotFoundException($"EvaluationCriteria '{detailReq.CriteriaId}' was not found.");
-
-                ValidateCriteriaDefinition(criteria);
-                ValidateDetailScore(detailReq, criteria);
-
-                newDetails.Add(new GradeDetail
-                {
-                    GradeId = grade.Id,
-                    CriteriaId = detailReq.CriteriaId,
-                    Score = detailReq.Score,
-                    Comment = detailReq.Comment?.Trim(),
-                    Criteria = criteria
-                });
-            }
-
-            var totalWeight = criteriaList.Sum(c => c.Weight);
-            totalScore = totalWeight > 0
-                ? newDetails.Sum(d =>
-                {
-                    var criteria = criteriaList.First(c => c.Id == d.CriteriaId);
-                    return (d.Score / criteria.MaxScore) * criteria.Weight;
-                }) / totalWeight * 10
-                : 0;
-        }
-        else if (request.ManualTotalScore.HasValue)
-        {
-            ValidateManualTotalScore(request.ManualTotalScore.Value);
-            totalScore = request.ManualTotalScore.Value;
-        }
-        else
-        {
-            throw new ArgumentException("Either Details or ManualTotalScore must be provided.");
-        }
-
+        if (request.Details is { Count: > 0 })
+            throw new ArgumentException("Official defense grading accepts one total score only; criterion-level scoring is not supported.");
+        if (!request.ManualTotalScore.HasValue)
+            throw new ArgumentException("A total score from 0 to 100 is required.");
+        ValidateManualTotalScore(request.ManualTotalScore.Value);
         _context.GradeDetails.RemoveRange(grade.Details);
-        grade.TotalScore = Math.Round(totalScore, 2);
+        grade.TotalScore = Math.Round(request.ManualTotalScore.Value, 2);
         grade.Comment = request.Comment?.Trim();
-        _context.GradeDetails.AddRange(newDetails);
-
         await _context.SaveChangesAsync(cancellationToken);
 
         // Reload
@@ -475,14 +384,11 @@ public sealed class GradingService : IGradingService
         if (grade.IsLocked)
             throw new InvalidOperationException("Grade is locked and cannot be deleted.");
 
-        var currentUserId = _currentUserService.UserId;
-        var isSupervisor = grade.TopicRegistration?.Topic?.SupervisorId == currentUserId;
-        var isGrader = grade.GradedBy == currentUserId;
+        var currentUserId = _currentUserService.UserId
+            ?? throw new UnauthorizedAccessException("Authenticated evaluator is required.");
 
-        if (!IsAdmin && !isSupervisor && !isGrader)
-        {
-            throw new UnauthorizedAccessException("Only the grader, topic supervisor, or an administrator can delete this grade.");
-        }
+        if (grade.GradedBy != currentUserId)
+            throw new UnauthorizedAccessException("Only the lecturer who submitted this grade may delete it before it is locked.");
 
         _context.GradeDetails.RemoveRange(grade.Details);
         _context.Grades.Remove(grade);
@@ -536,8 +442,8 @@ public sealed class GradingService : IGradingService
 
     private static void ValidateManualTotalScore(double score)
     {
-        if (!double.IsFinite(score) || score < 0 || score > 10)
-            throw new ArgumentException("Manual total score must be between 0 and 10.");
+        if (!double.IsFinite(score) || score < 0 || score > 100)
+            throw new ArgumentException("Manual total score must be between 0 and 100.");
     }
 
     private void EnsureCanManageGrading()

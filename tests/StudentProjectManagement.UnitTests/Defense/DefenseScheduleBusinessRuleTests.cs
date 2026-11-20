@@ -13,6 +13,8 @@ public sealed class DefenseScheduleBusinessRuleTests
 {
     private sealed record Seed(
         Guid LecturerId,
+        Guid ChairmanId,
+        Guid ReviewerId,
         Guid StudentId,
         Guid OtherStudentId,
         Guid CommitteeId,
@@ -71,10 +73,14 @@ public sealed class DefenseScheduleBusinessRuleTests
         db.Roles.AddRange(lecturerRole, studentRole);
 
         var lecturerId = Guid.NewGuid();
+        var chairmanId = Guid.NewGuid();
+        var reviewerId = Guid.NewGuid();
         var studentId = Guid.NewGuid();
         var otherStudentId = Guid.NewGuid();
         db.Users.AddRange(
-            CreateUser(lecturerId, "Lecturer One", "lecturer@example.test", lecturerRole),
+            CreateUser(lecturerId, "Supervisor One", "lecturer@example.test", lecturerRole),
+            CreateUser(chairmanId, "Chairman One", "chairman@example.test", lecturerRole),
+            CreateUser(reviewerId, "Reviewer One", "reviewer@example.test", lecturerRole),
             CreateUser(studentId, "Student One", "student@example.test", studentRole),
             CreateUser(otherStudentId, "Student Two", "student2@example.test", studentRole));
 
@@ -94,6 +100,12 @@ public sealed class DefenseScheduleBusinessRuleTests
             DefenseDate = defenseDate,
             Location = "Hall B"
         };
+        committee.Members.Add(new CommitteeMember { Committee = committee, LecturerId = lecturerId, MemberRole = "Supervisor" });
+        committee.Members.Add(new CommitteeMember { Committee = committee, LecturerId = chairmanId, MemberRole = "Chairman" });
+        committee.Members.Add(new CommitteeMember { Committee = committee, LecturerId = reviewerId, MemberRole = "Reviewer" });
+        otherCommittee.Members.Add(new CommitteeMember { Committee = otherCommittee, LecturerId = lecturerId, MemberRole = "Supervisor" });
+        otherCommittee.Members.Add(new CommitteeMember { Committee = otherCommittee, LecturerId = chairmanId, MemberRole = "Chairman" });
+        otherCommittee.Members.Add(new CommitteeMember { Committee = otherCommittee, LecturerId = reviewerId, MemberRole = "Reviewer" });
         db.DefenseCommittees.AddRange(committee, otherCommittee);
 
         var topic = new Topic
@@ -143,6 +155,8 @@ public sealed class DefenseScheduleBusinessRuleTests
 
         return new Seed(
             lecturerId,
+            chairmanId,
+            reviewerId,
             studentId,
             otherStudentId,
             committee.Id,
@@ -183,7 +197,7 @@ public sealed class DefenseScheduleBusinessRuleTests
     {
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
         var seed = await SeedAsync(db);
-        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Lecturer"));
+        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Admin"));
 
         await Assert.ThrowsAsync<ArgumentException>(() =>
             service.CreateCommitteeAsync(new CreateDefenseCommitteeRequest
@@ -198,7 +212,7 @@ public sealed class DefenseScheduleBusinessRuleTests
     {
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
         var seed = await SeedAsync(db);
-        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Lecturer"));
+        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Admin"));
 
         await Assert.ThrowsAsync<ArgumentException>(() =>
             service.CreateCommitteeAsync(new CreateDefenseCommitteeRequest
@@ -218,7 +232,7 @@ public sealed class DefenseScheduleBusinessRuleTests
     {
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
         var seed = await SeedAsync(db);
-        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Lecturer"));
+        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Admin"));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.CreateCommitteeAsync(new CreateDefenseCommitteeRequest
@@ -235,27 +249,16 @@ public sealed class DefenseScheduleBusinessRuleTests
     }
 
     [Fact]
-    public async Task AddMemberAsync_ShouldRejectDuplicateLecturer()
+    public async Task AddMemberAsync_ShouldRejectDuplicateLecturerInCommittee()
     {
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
         var seed = await SeedAsync(db);
-        var lecturerRole = await db.Roles.SingleAsync(x => x.Name == nameof(UserRole.Lecturer));
-        var newLecturerId = Guid.NewGuid();
-        var newLecturer = CreateUser(newLecturerId, "Lecturer Two", "lecturer2@example.test", lecturerRole);
-        db.Users.Add(newLecturer);
-        await db.SaveChangesAsync();
-
-        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Lecturer"));
-        await service.AddMemberAsync(seed.CommitteeId, new AddCommitteeMemberRequest
-        {
-            LecturerId = newLecturerId,
-            MemberRole = "Member"
-        });
+        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Admin"));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.AddMemberAsync(seed.CommitteeId, new AddCommitteeMemberRequest
             {
-                LecturerId = newLecturerId,
+                LecturerId = seed.LecturerId,
                 MemberRole = "Reviewer"
             }));
     }
@@ -276,7 +279,7 @@ public sealed class DefenseScheduleBusinessRuleTests
         db.TopicRegistrations.Add(pendingRegistration);
         await db.SaveChangesAsync();
 
-        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Lecturer"));
+        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Admin"));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.AssignSlotAsync(seed.CommitteeId,
@@ -288,7 +291,7 @@ public sealed class DefenseScheduleBusinessRuleTests
     {
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
         var seed = await SeedAsync(db);
-        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Lecturer"));
+        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Admin"));
 
         await Assert.ThrowsAsync<ArgumentException>(() =>
             service.AssignSlotAsync(seed.CommitteeId,
@@ -310,7 +313,7 @@ public sealed class DefenseScheduleBusinessRuleTests
         });
         await db.SaveChangesAsync();
 
-        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Lecturer"));
+        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Admin"));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.AssignSlotAsync(seed.CommitteeId,
@@ -332,7 +335,7 @@ public sealed class DefenseScheduleBusinessRuleTests
         });
         await db.SaveChangesAsync();
 
-        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Lecturer"));
+        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Admin"));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.AssignSlotAsync(seed.CommitteeId,
@@ -377,7 +380,7 @@ public sealed class DefenseScheduleBusinessRuleTests
         });
         await db.SaveChangesAsync();
 
-        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Lecturer"));
+        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Admin"));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.AssignSlotAsync(seed.CommitteeId,
@@ -399,12 +402,64 @@ public sealed class DefenseScheduleBusinessRuleTests
         });
         await db.SaveChangesAsync();
 
-        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Lecturer"));
+        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Admin"));
         var result = await service.AssignSlotAsync(seed.CommitteeId,
             SlotRequest(seed.RegistrationId, seed.ScheduledTime, "Room A"));
 
         Assert.Equal("Scheduled", result.Status);
         Assert.Equal(2, await db.DefenseSlots.CountAsync());
+    }
+
+    [Fact]
+    public async Task AssignSlotAsync_ShouldDefaultEndTimeToTwentyMinutes()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db);
+        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Admin"));
+
+        var result = await service.AssignSlotAsync(seed.CommitteeId, SlotRequest(seed.RegistrationId, seed.ScheduledTime, "Room A"));
+
+        Assert.Equal(seed.ScheduledTime, result.ScheduledTime);
+        Assert.Equal(seed.ScheduledTime.AddMinutes(20), result.EndTime);
+        var stored = await db.DefenseSlots.SingleAsync(x => x.Id == result.Id);
+        Assert.Equal(seed.ScheduledTime.AddMinutes(20), stored.EndTime);
+    }
+
+    [Fact]
+    public async Task AssignSlotAsync_ShouldRejectOverlappingIntervalsWhenStartsDiffer()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db);
+        db.DefenseSlots.Add(new DefenseSlot
+        {
+            CommitteeId = seed.OtherCommitteeId,
+            TopicRegistrationId = seed.OtherRegistrationId,
+            ScheduledTime = seed.ScheduledTime,
+            EndTime = seed.ScheduledTime.AddMinutes(20),
+            Room = "Room A",
+            Status = "Scheduled"
+        });
+        await db.SaveChangesAsync();
+        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Admin"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.AssignSlotAsync(seed.CommitteeId, SlotRequest(seed.RegistrationId, seed.ScheduledTime.AddMinutes(10), "Room A")));
+    }
+
+    [Fact]
+    public async Task AssignSlotAsync_ShouldRejectCommitteeMissingRequiredRole()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db);
+        var committee = await db.DefenseCommittees.Include(x => x.Members).SingleAsync(x => x.Id == seed.CommitteeId);
+        var chairman = committee.Members.Single(x => x.MemberRole == "Chairman");
+        committee.Members.Remove(chairman);
+        db.CommitteeMembers.Remove(chairman);
+        await db.SaveChangesAsync();
+        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Admin"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.AssignSlotAsync(seed.CommitteeId, SlotRequest(seed.RegistrationId, seed.ScheduledTime, "Room A")));
     }
 
     [Fact]
@@ -423,7 +478,7 @@ public sealed class DefenseScheduleBusinessRuleTests
         db.DefenseSlots.Add(slot);
         await db.SaveChangesAsync();
 
-        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Lecturer"));
+        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Admin"));
         var cancelled = await service.UpdateSlotStatusAsync(slot.Id,
             new UpdateDefenseSlotStatusRequest { Status = "cancelled" });
 
