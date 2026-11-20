@@ -3,6 +3,7 @@ namespace StudentProjectManagement.DTOs.Grading;
 public sealed class FinalGradeSummaryDto
 {
     public Guid TopicRegistrationId { get; set; }
+    public Guid StudentId { get; set; }
     public string StudentName { get; set; } = string.Empty;
     public string TopicTitle { get; set; } = string.Empty;
     public bool IsComplete { get; set; }
