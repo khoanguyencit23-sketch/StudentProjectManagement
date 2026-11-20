@@ -38,6 +38,7 @@ public sealed class GradingService : IGradingService
         CancellationToken cancellationToken = default)
     {
         EnsureCanManageGrading();
+        ValidateCriteriaRequest(request);
 
         var criteria = new EvaluationCriteria
         {
@@ -58,6 +59,7 @@ public sealed class GradingService : IGradingService
         CancellationToken cancellationToken = default)
     {
         EnsureCanManageGrading();
+        ValidateCriteriaRequest(request);
 
         var criteria = await _context.EvaluationCriteria
             .FirstOrDefaultAsync(c => c.Id == id, cancellationToken)
@@ -291,21 +293,24 @@ public sealed class GradingService : IGradingService
 
         double totalScore;
         List<GradeDetail> details = new();
+        var detailRequests = request.Details ?? new List<GradeDetailRequest>();
 
-        if (request.Details.Count > 0)
+        if (detailRequests.Count > 0)
         {
-            var criteriaIds = request.Details.Select(d => d.CriteriaId).ToList();
+            var criteriaIds = detailRequests.Select(d => d.CriteriaId).ToList();
+            if (criteriaIds.Distinct().Count() != criteriaIds.Count)
+                throw new ArgumentException("A grade can contain only one detail per evaluation criterion.");
             var criteriaList = await _context.EvaluationCriteria
                 .Where(c => criteriaIds.Contains(c.Id))
                 .ToListAsync(cancellationToken);
 
-            foreach (var detailReq in request.Details)
+            foreach (var detailReq in detailRequests)
             {
                 var criteria = criteriaList.FirstOrDefault(c => c.Id == detailReq.CriteriaId)
                     ?? throw new KeyNotFoundException($"EvaluationCriteria '{detailReq.CriteriaId}' was not found.");
 
-                if (detailReq.Score > criteria.MaxScore)
-                    throw new ArgumentException($"Score {detailReq.Score} exceeds MaxScore {criteria.MaxScore} for criteria '{criteria.Name}'.");
+                ValidateCriteriaDefinition(criteria);
+                ValidateDetailScore(detailReq, criteria);
 
                 details.Add(new GradeDetail
                 {
@@ -328,6 +333,7 @@ public sealed class GradingService : IGradingService
         }
         else if (request.ManualTotalScore.HasValue)
         {
+            ValidateManualTotalScore(request.ManualTotalScore.Value);
             totalScore = request.ManualTotalScore.Value;
         }
         else
@@ -387,26 +393,26 @@ public sealed class GradingService : IGradingService
         if (!IsAdmin && !isSupervisor && !isGrader)
             throw new UnauthorizedAccessException("Only the grader, topic supervisor, or an administrator can update this grade.");
 
-        // Xóa details cũ
-        _context.GradeDetails.RemoveRange(grade.Details);
-
         double totalScore;
         List<GradeDetail> newDetails = new();
+        var detailRequests = request.Details ?? new List<GradeDetailRequest>();
 
-        if (request.Details.Count > 0)
+        if (detailRequests.Count > 0)
         {
-            var criteriaIds = request.Details.Select(d => d.CriteriaId).ToList();
+            var criteriaIds = detailRequests.Select(d => d.CriteriaId).ToList();
+            if (criteriaIds.Distinct().Count() != criteriaIds.Count)
+                throw new ArgumentException("A grade can contain only one detail per evaluation criterion.");
             var criteriaList = await _context.EvaluationCriteria
                 .Where(c => criteriaIds.Contains(c.Id))
                 .ToListAsync(cancellationToken);
 
-            foreach (var detailReq in request.Details)
+            foreach (var detailReq in detailRequests)
             {
                 var criteria = criteriaList.FirstOrDefault(c => c.Id == detailReq.CriteriaId)
                     ?? throw new KeyNotFoundException($"EvaluationCriteria '{detailReq.CriteriaId}' was not found.");
 
-                if (detailReq.Score > criteria.MaxScore)
-                    throw new ArgumentException($"Score {detailReq.Score} exceeds MaxScore {criteria.MaxScore}.");
+                ValidateCriteriaDefinition(criteria);
+                ValidateDetailScore(detailReq, criteria);
 
                 newDetails.Add(new GradeDetail
                 {
@@ -429,6 +435,7 @@ public sealed class GradingService : IGradingService
         }
         else if (request.ManualTotalScore.HasValue)
         {
+            ValidateManualTotalScore(request.ManualTotalScore.Value);
             totalScore = request.ManualTotalScore.Value;
         }
         else
@@ -436,6 +443,7 @@ public sealed class GradingService : IGradingService
             throw new ArgumentException("Either Details or ManualTotalScore must be provided.");
         }
 
+        _context.GradeDetails.RemoveRange(grade.Details);
         grade.TotalScore = Math.Round(totalScore, 2);
         grade.Comment = request.Comment?.Trim();
         _context.GradeDetails.AddRange(newDetails);
@@ -501,6 +509,36 @@ public sealed class GradingService : IGradingService
     }
 
     // ─── Helpers ──────────────────────────────────────────────────────────────
+
+    private static void ValidateCriteriaRequest(CreateEvaluationCriteriaRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Trim().Length > 200)
+            throw new ArgumentException("Criteria name is required and must not exceed 200 characters.");
+        if (!double.IsFinite(request.MaxScore) || request.MaxScore < 0.1 || request.MaxScore > 1000)
+            throw new ArgumentException("Criteria MaxScore must be between 0.1 and 1000.");
+        if (!double.IsFinite(request.Weight) || request.Weight < 0.1 || request.Weight > 100)
+            throw new ArgumentException("Criteria Weight must be between 0.1 and 100.");
+    }
+
+    private static void ValidateCriteriaDefinition(EvaluationCriteria criteria)
+    {
+        if (!double.IsFinite(criteria.MaxScore) || criteria.MaxScore <= 0)
+            throw new InvalidOperationException($"Criteria '{criteria.Name}' has an invalid MaxScore.");
+        if (!double.IsFinite(criteria.Weight) || criteria.Weight <= 0)
+            throw new InvalidOperationException($"Criteria '{criteria.Name}' has an invalid Weight.");
+    }
+
+    private static void ValidateDetailScore(GradeDetailRequest detail, EvaluationCriteria criteria)
+    {
+        if (!double.IsFinite(detail.Score) || detail.Score < 0 || detail.Score > criteria.MaxScore)
+            throw new ArgumentException($"Score for criteria '{criteria.Name}' must be between 0 and {criteria.MaxScore}.");
+    }
+
+    private static void ValidateManualTotalScore(double score)
+    {
+        if (!double.IsFinite(score) || score < 0 || score > 10)
+            throw new ArgumentException("Manual total score must be between 0 and 10.");
+    }
 
     private void EnsureCanManageGrading()
     {
