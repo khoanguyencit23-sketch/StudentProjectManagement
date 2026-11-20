@@ -21,15 +21,22 @@ public sealed class GradingControllerAuthorizationTests
     [InlineData(nameof(GradingController.DeleteCriteria))]
     [InlineData(nameof(GradingController.GetGradesByTopic))]
     [InlineData(nameof(GradingController.GetGradeByRegistration))]
+    public void LecturerAndAdminOperations_ShouldRequireLecturerOrAdmin(string actionName)
+    {
+        var authorization = GetAction(actionName).GetCustomAttribute<AuthorizeAttribute>();
+        Assert.NotNull(authorization);
+        Assert.Equal("Lecturer,Admin", authorization.Roles);
+    }
+
+    [Theory]
     [InlineData(nameof(GradingController.CreateGrade))]
     [InlineData(nameof(GradingController.UpdateGrade))]
     [InlineData(nameof(GradingController.DeleteGrade))]
-    public void LecturerOperations_ShouldRequireLecturerOrAdmin(string actionName)
+    public void GradeMutationOperations_ShouldRequireLecturer(string actionName)
     {
         var authorization = GetAction(actionName).GetCustomAttribute<AuthorizeAttribute>();
-
         Assert.NotNull(authorization);
-        Assert.Equal("Lecturer,Admin", authorization.Roles);
+        Assert.Equal("Lecturer", authorization.Roles);
     }
 
     [Fact]
