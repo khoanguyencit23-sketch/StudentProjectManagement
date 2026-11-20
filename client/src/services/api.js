@@ -103,6 +103,7 @@ export const universityAdminApi = {
 export const topicApi = {
     getTopics: (params) => api.get("/api/v1/Topic", { params }),
     getTopicById: (id) => api.get(`/api/v1/Topic/${id}`),
+    getCategories: () => api.get("/api/v1/Topic/categories"),
     createTopic: (data) => api.post("/api/v1/Topic", data),
     updateTopic: (id, data) => api.put(`/api/v1/Topic/${id}`, data),
     deleteTopic: (id) => api.delete(`/api/v1/Topic/${id}`),
@@ -123,6 +124,21 @@ export const milestoneApi = {
     updateMilestone: (id, data) => api.put(`/api/v1/Milestones/${id}`, data),
     deleteMilestone: (id) => api.delete(`/api/v1/Milestones/${id}`),
     getTopicProgress: (topicId) => api.get("/api/v1/Milestones/progress", { params: { topicId } }),
+};
+
+// ==================== TASK / PROJECT PROGRESS API ====================
+export const progressApi = {
+    getProjectProgress: (topicId) => api.get(`/api/v1/projects/${topicId}/progress`),
+    getProgressHistory: (topicId) => api.get(`/api/v1/projects/${topicId}/progress-history`),
+    completeMilestone: (milestoneId) => api.patch(`/api/v1/milestones/${milestoneId}/completion`),
+    createTask: (milestoneId, data) => api.post(`/api/v1/milestones/${milestoneId}/tasks`, data),
+    updateTask: (id, data) => api.put(`/api/v1/tasks/${id}`, data),
+    updateTaskProgress: (id, data) => api.patch(`/api/v1/tasks/${id}/progress`, data),
+    submitTaskForReview: (id) => api.post(`/api/v1/tasks/${id}/submit-review`),
+    reviewTask: (id, data) => api.patch(`/api/v1/tasks/${id}/review`, data),
+    addFeedback: (id, data) => api.post(`/api/v1/tasks/${id}/feedback`, data),
+    replyFeedback: (id, data) => api.post(`/api/v1/tasks/${id}/feedback/replies`, data),
+    getFeedback: (id) => api.get(`/api/v1/tasks/${id}/feedback`),
 };
 
 // ==================== SUBMISSIONS API ====================
