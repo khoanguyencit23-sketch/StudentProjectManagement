@@ -209,6 +209,35 @@ public sealed class TopicService : ITopicService
             await ValidateCategoryIdsAsync(request.CategoryIds, cancellationToken);
         }
 
+        if (request.SupervisorId.HasValue && request.SupervisorId.Value != topic.SupervisorId)
+        {
+            if (!isAdmin)
+                throw new UnauthorizedAccessException("Only an administrator may reassign a topic Supervisor.");
+
+            var newSupervisor = await _context.Users
+                .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
+                .SingleOrDefaultAsync(u => u.Id == request.SupervisorId.Value, cancellationToken);
+
+            if (newSupervisor is null ||
+                newSupervisor.AccountStatus != AccountStatus.Active ||
+                newSupervisor.ApprovalStatus != ApprovalStatus.Approved ||
+                newSupervisor.EmailVerificationStatus != EmailVerificationStatus.Verified ||
+                !newSupervisor.UserRoles.Any(ur => ur.Role.Name == nameof(UserRole.Lecturer)))
+                throw new ArgumentException("The selected Supervisor must be an active, approved and verified Lecturer.");
+
+            var oldSupervisorId = topic.SupervisorId;
+            topic.SupervisorId = newSupervisor.Id;
+            _context.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = currentUserId,
+                Action = "TOPIC_SUPERVISOR_REASSIGNED",
+                EntityName = "Topic",
+                EntityId = topic.Id,
+                BeforeData = JsonSerializer.Serialize(new { SupervisorId = oldSupervisorId }),
+                AfterData = JsonSerializer.Serialize(new { SupervisorId = newSupervisor.Id, SupervisorName = newSupervisor.FullName })
+            });
+        }
+
         topic.Title = request.Title.Trim();
         topic.Description = request.Description.Trim();
         topic.Major = request.Major.Trim();
