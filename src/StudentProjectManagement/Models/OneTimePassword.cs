@@ -26,6 +26,8 @@ public sealed class OneTimePassword : BaseEntity
 
     public DateTimeOffset ResendAvailableAt { get; set; }
 
+    public DateTimeOffset? LockedUntil { get; set; }
+
     public DateTimeOffset? ConsumedAt { get; set; }
 
     public DateTimeOffset? InvalidatedAt { get; set; }
