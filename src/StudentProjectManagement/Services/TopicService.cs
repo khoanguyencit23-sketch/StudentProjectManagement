@@ -1,3 +1,5 @@
+using System.Data;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using StudentProjectManagement.DTOs.Common;
 using StudentProjectManagement.Services.Interfaces;
@@ -516,66 +518,82 @@ public sealed class TopicService : ITopicService
         ReviewRegistrationRequest request,
         CancellationToken cancellationToken = default)
     {
-        var topic = await _context.Topics
-            .FirstOrDefaultAsync(t => t.Id == topicId, cancellationToken);
+        var actorId = _currentUserService.UserId
+            ?? throw new UnauthorizedAccessException("An authenticated administrator is required.");
+        if (!string.Equals(_currentUserService.Role, "Admin", StringComparison.OrdinalIgnoreCase))
+            throw new UnauthorizedAccessException("Only Admin may approve or reject a topic registration.");
 
-        if (topic is null)
-        {
-            throw new KeyNotFoundException($"Topic with ID '{topicId}' was not found.");
-        }
-
-        var currentUserId = _currentUserService.UserId;
-        var isAdmin = string.Equals(_currentUserService.Role, "Admin", StringComparison.OrdinalIgnoreCase);
-
-        if (!isAdmin && topic.SupervisorId != currentUserId)
-        {
-            throw new UnauthorizedAccessException("Only the topic supervisor or an administrator can review registrations.");
-        }
-
-        var registration = await _context.TopicRegistrations
-            .Include(r => r.Student)
-            .Include(r => r.Topic)
-            .FirstOrDefaultAsync(r => r.Id == registrationId && r.TopicId == topicId, cancellationToken);
-
-        if (registration is null)
-        {
-            throw new KeyNotFoundException($"Registration with ID '{registrationId}' was not found for this topic.");
-        }
+        if (!Enum.IsDefined(request.Status))
+            throw new ArgumentException("Registration status is invalid.");
+        if (request.Status == RegistrationStatus.Rejected &&
+            string.IsNullOrWhiteSpace(request.ReviewNotes))
+            throw new ArgumentException("A rejection reason is required.");
 
         var strategy = _context.Database.CreateExecutionStrategy();
-
         return await strategy.ExecuteAsync(async () =>
         {
-            await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+            await using var transaction = await _context.Database.BeginTransactionAsync(
+                IsolationLevel.Serializable,
+                cancellationToken);
+
+            // Re-read both rows after entering the serializable transaction so a concurrent
+            // approval cannot rely on an earlier stale topic capacity/status check.
+            var topic = await _context.Topics
+                .FirstOrDefaultAsync(t => t.Id == topicId, cancellationToken)
+                ?? throw new KeyNotFoundException($"Topic with ID '{topicId}' was not found.");
+
+            var registration = await _context.TopicRegistrations
+                .Include(r => r.Student)
+                .Include(r => r.Topic)
+                .FirstOrDefaultAsync(r => r.Id == registrationId && r.TopicId == topicId, cancellationToken)
+                ?? throw new KeyNotFoundException($"Registration with ID '{registrationId}' was not found for this topic.");
 
             var oldStatus = registration.Status;
+            var oldTopicStatus = topic.Status;
+            var oldCurrentSlots = topic.CurrentSlots;
             registration.ReviewNotes = request.ReviewNotes?.Trim();
 
             if (request.Status == RegistrationStatus.Approved)
             {
                 if (oldStatus != RegistrationStatus.Approved)
                 {
-                    if (topic.CurrentSlots >= topic.MaxSlots)
+                    if (topic.Status is not (TopicStatus.OpenForRegistration or TopicStatus.PendingApproval) ||
+                        topic.CurrentSlots >= topic.MaxSlots)
                     {
-                        throw new InvalidOperationException("Cannot approve registration because topic slots are already full.");
+                        throw new InvalidOperationException("Cannot approve registration because the topic is not open or has no remaining capacity.");
                     }
 
                     topic.CurrentSlots += 1;
-                    if (topic.CurrentSlots >= topic.MaxSlots)
-                    {
+                    if (!topic.IsStudentProposal && topic.CurrentSlots >= topic.MaxSlots)
                         topic.Status = TopicStatus.Assigned;
-                    }
 
                     registration.Status = RegistrationStatus.Approved;
 
                     var otherPendingRegistrations = await _context.TopicRegistrations
-                        .Where(r => r.StudentId == registration.StudentId && r.Id != registration.Id && r.Status == RegistrationStatus.Pending)
+                        .Where(r => r.StudentId == registration.StudentId &&
+                                    r.Id != registration.Id &&
+                                    r.Status == RegistrationStatus.Pending)
                         .ToListAsync(cancellationToken);
 
                     foreach (var other in otherPendingRegistrations)
                     {
+                        var previousStatus = other.Status;
                         other.Status = RegistrationStatus.Rejected;
                         other.ReviewNotes = "System: Automatically rejected because another topic application was approved.";
+                        _context.AuditLogs.Add(new AuditLog
+                        {
+                            ActorUserId = actorId,
+                            Action = "TOPIC_REGISTRATION_AUTO_REJECTED",
+                            EntityName = "TopicRegistration",
+                            EntityId = other.Id,
+                            BeforeData = JsonSerializer.Serialize(new { Status = previousStatus.ToString() }),
+                            AfterData = JsonSerializer.Serialize(new
+                            {
+                                Status = other.Status.ToString(),
+                                Reason = other.ReviewNotes,
+                                ApprovedRegistrationId = registration.Id
+                            })
+                        });
                     }
                 }
             }
@@ -585,9 +603,7 @@ public sealed class TopicService : ITopicService
                 {
                     topic.CurrentSlots = Math.Max(0, topic.CurrentSlots - 1);
                     if (topic.Status == TopicStatus.Assigned && topic.CurrentSlots < topic.MaxSlots)
-                    {
                         topic.Status = topic.IsStudentProposal ? TopicStatus.PendingApproval : TopicStatus.OpenForRegistration;
-                    }
                 }
 
                 registration.Status = RegistrationStatus.Rejected;
@@ -598,13 +614,37 @@ public sealed class TopicService : ITopicService
                 {
                     topic.CurrentSlots = Math.Max(0, topic.CurrentSlots - 1);
                     if (topic.Status == TopicStatus.Assigned && topic.CurrentSlots < topic.MaxSlots)
-                    {
                         topic.Status = topic.IsStudentProposal ? TopicStatus.PendingApproval : TopicStatus.OpenForRegistration;
-                    }
                 }
 
                 registration.Status = RegistrationStatus.Pending;
             }
+
+            _context.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = actorId,
+                Action = request.Status switch
+                {
+                    RegistrationStatus.Approved => "TOPIC_REGISTRATION_APPROVED",
+                    RegistrationStatus.Rejected => "TOPIC_REGISTRATION_REJECTED",
+                    _ => "TOPIC_REGISTRATION_RETURNED_TO_PENDING"
+                },
+                EntityName = "TopicRegistration",
+                EntityId = registration.Id,
+                BeforeData = JsonSerializer.Serialize(new
+                {
+                    RegistrationStatus = oldStatus.ToString(),
+                    TopicStatus = oldTopicStatus.ToString(),
+                    CurrentSlots = oldCurrentSlots
+                }),
+                AfterData = JsonSerializer.Serialize(new
+                {
+                    RegistrationStatus = registration.Status.ToString(),
+                    TopicStatus = topic.Status.ToString(),
+                    topic.CurrentSlots,
+                    Reason = registration.ReviewNotes
+                })
+            });
 
             await _context.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
