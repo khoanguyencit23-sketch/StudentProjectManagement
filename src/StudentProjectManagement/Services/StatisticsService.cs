@@ -205,7 +205,7 @@ public sealed class StatisticsService : IStatisticsService
                         x.Item().Text(text =>
                         {
                             text.Span("Final score (average of Chairman, Reviewer, Supervisor): ").SemiBold();
-                            text.Span($"{finalGrade.FinalScore:0.00}/10").Bold();
+                            text.Span($"{finalGrade.FinalScore:0.00}/100").Bold();
                         });
                     }
                     else
