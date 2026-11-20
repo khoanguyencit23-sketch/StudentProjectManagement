@@ -100,6 +100,12 @@ public sealed class RegistrationService : IRegistrationService
                 .OrderByDescending(x => x.CreatedAt)
                 .FirstOrDefaultAsync(cancellationToken);
 
+            if (latestChallenge?.LockedUntil is DateTimeOffset otpLockedUntil && otpLockedUntil > now)
+            {
+                var lockedSeconds = Math.Max(1, (int)Math.Ceiling((otpLockedUntil - now).TotalSeconds));
+                throw new InvalidOperationException($"OTP verification is temporarily locked. Try again in {lockedSeconds} second(s).");
+            }
+
             if (latestChallenge is not null && latestChallenge.ResendAvailableAt > now)
             {
                 var remainingSeconds = Math.Max(
@@ -185,13 +191,20 @@ public sealed class RegistrationService : IRegistrationService
             var challenge = await _dbContext.OneTimePasswords
                 .Where(x => x.NormalizedEmail == normalizedEmail &&
                             x.UniversityId == university.Id &&
-                            x.Purpose == OtpPurpose.RegistrationEmailVerification &&
-                            x.ConsumedAt == null &&
-                            x.InvalidatedAt == null)
+                            x.Purpose == OtpPurpose.RegistrationEmailVerification)
                 .OrderByDescending(x => x.CreatedAt)
                 .FirstOrDefaultAsync(cancellationToken);
 
             if (challenge is null)
+            {
+                validationError = "The OTP is invalid, expired, or has already been used.";
+            }
+            else if (challenge.LockedUntil is DateTimeOffset otpLockedUntil && otpLockedUntil > now)
+            {
+                var lockedSeconds = Math.Max(1, (int)Math.Ceiling((otpLockedUntil - now).TotalSeconds));
+                validationError = $"OTP verification is temporarily locked. Try again in {lockedSeconds} second(s).";
+            }
+            else if (challenge.ConsumedAt is not null || challenge.InvalidatedAt is not null)
             {
                 validationError = "The OTP is invalid, expired, or has already been used.";
             }
@@ -220,6 +233,7 @@ public sealed class RegistrationService : IRegistrationService
                 });
                 if (challenge.FailedAttempts >= challenge.MaxAttempts)
                 {
+                    challenge.LockedUntil = now.AddMinutes(5);
                     challenge.InvalidatedAt = now;
                 }
 

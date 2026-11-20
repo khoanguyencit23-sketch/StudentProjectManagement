@@ -86,8 +86,15 @@ public sealed class GradingController : BaseApiController
         return await ExecuteAsync(() => _gradingService.GetGradesByTopicAsync(topicId, cancellationToken));
     }
 
+    [HttpGet("topics/{topicId:guid}/my")]
+    [Authorize(Roles = "Lecturer")]
+    public async Task<IActionResult> GetMyGradesByTopic(Guid topicId, CancellationToken cancellationToken)
+    {
+        return await ExecuteAsync(() => _gradingService.GetMyGradesByTopicAsync(topicId, cancellationToken));
+    }
+
     [HttpPost]
-    [Authorize(Roles = "Lecturer,Admin")]
+    [Authorize(Roles = "Lecturer")]
     public async Task<IActionResult> CreateGrade(
         [FromBody] CreateGradeRequest request,
         CancellationToken cancellationToken)
@@ -99,7 +106,7 @@ public sealed class GradingController : BaseApiController
     }
 
     [HttpPut("{id:guid}")]
-    [Authorize(Roles = "Lecturer,Admin")]
+    [Authorize(Roles = "Lecturer")]
     public async Task<IActionResult> UpdateGrade(
         Guid id,
         [FromBody] UpdateGradeRequest request,
@@ -111,7 +118,7 @@ public sealed class GradingController : BaseApiController
     }
 
     [HttpDelete("{id:guid}")]
-    [Authorize(Roles = "Lecturer,Admin")]
+    [Authorize(Roles = "Lecturer")]
     public async Task<IActionResult> DeleteGrade(
         Guid id,
         CancellationToken cancellationToken)
@@ -122,7 +129,6 @@ public sealed class GradingController : BaseApiController
     }
 
     [HttpPut("{id:guid}/lock")]
-    [HttpPut("/api/grading/{id:guid}/lock")]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> LockGrade(
         Guid id,

@@ -28,6 +28,16 @@ public sealed class TasksController : BaseApiController
     [Authorize(Roles = "Student")]
     public Task<IActionResult> UpdateProgress(Guid id, [FromBody] UpdateTaskProgressRequest request, CancellationToken ct) => ExecuteAsync(() => service.UpdateProgressAsync(id, request, ct), "Progress updated successfully.");
 
+    [HttpPatch("tasks/{id:guid}/unblock")]
+    [Authorize(Roles = "Lecturer,Admin")]
+    public Task<IActionResult> Unblock(Guid id, CancellationToken ct) =>
+        ExecuteAsync(() => service.UnblockTaskAsync(id, ct), "Blocked task reopened successfully.");
+
+    [HttpPatch("tasks/{id:guid}/uncomplete")]
+    [Authorize(Roles = "Lecturer,Admin")]
+    public Task<IActionResult> MarkUncomplete(Guid id, [FromBody] MarkTaskUncompleteRequest request, CancellationToken ct) =>
+        ExecuteAsync(() => service.MarkTaskUncompleteAsync(id, request, ct), "Task marked Uncomplete successfully.");
+
     [HttpPost("tasks/{id:guid}/submit-review")]
     [Authorize(Roles = "Student")]
     public Task<IActionResult> SubmitForReview(Guid id, CancellationToken ct) => ExecuteAsync(() => service.SubmitForReviewAsync(id, ct), "Task submitted for review.");

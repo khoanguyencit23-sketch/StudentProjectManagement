@@ -14,6 +14,7 @@ public interface IGradingService
     Task<GradeDto> GetGradeByRegistrationAsync(Guid topicRegistrationId, CancellationToken cancellationToken = default);
     Task<FinalGradeSummaryDto> GetFinalGradeByRegistrationAsync(Guid topicRegistrationId, CancellationToken cancellationToken = default);
     Task<IReadOnlyCollection<GradeDto>> GetGradesByTopicAsync(Guid topicId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyCollection<GradeDto>> GetMyGradesByTopicAsync(Guid topicId, CancellationToken cancellationToken = default);
     Task<GradeDto> CreateGradeAsync(CreateGradeRequest request, CancellationToken cancellationToken = default);
     Task<GradeDto> UpdateGradeAsync(Guid gradeId, UpdateGradeRequest request, CancellationToken cancellationToken = default);
     Task DeleteGradeAsync(Guid gradeId, CancellationToken cancellationToken = default);

@@ -78,7 +78,7 @@ public sealed class GradingServiceTests
             Id = Guid.NewGuid(),
             CommitteeId = committee.Id,
             LecturerId = councilMemberId,
-            MemberRole = "Member"
+            MemberRole = "Reviewer"
         });
 
         context.DefenseSlots.Add(new DefenseSlot
@@ -106,7 +106,7 @@ public sealed class GradingServiceTests
     }
 
     [Fact]
-    public async Task CreateGradeAsync_ShouldSucceed_WhenSupervisorGradesWithDetails()
+    public async Task CreateGradeAsync_ShouldSucceed_WhenSupervisorSubmitsOneTotalScore()
     {
         var adminUser = MockUser(Guid.NewGuid(), "Admin");
         await using var context = CreateDbContext(adminUser);
@@ -119,16 +119,13 @@ public sealed class GradingServiceTests
         {
             TopicRegistrationId = seed.RegistrationId,
             Comment = "Excellent work!",
-            Details = new List<GradeDetailRequest>
-            {
-                new() { CriteriaId = seed.CriteriaId, Score = 9.0, Comment = "Very clean code" }
-            }
+            ManualTotalScore = 95
         };
 
         var result = await gradingService.CreateGradeAsync(request);
 
         Assert.NotNull(result);
-        Assert.Equal(9.0, result.TotalScore);
+        Assert.Equal(95.0, result.TotalScore);
         Assert.Equal("Supervisor", result.EvaluationType);
         Assert.False(result.IsLocked);
         Assert.Equal("A", result.LetterGrade);
@@ -147,7 +144,7 @@ public sealed class GradingServiceTests
         var supervisorGrade = await supervisorService.CreateGradeAsync(new CreateGradeRequest
         {
             TopicRegistrationId = seed.RegistrationId,
-            ManualTotalScore = 8.5,
+            ManualTotalScore = 85,
             Comment = "Supervisor evaluation"
         });
 
@@ -158,11 +155,11 @@ public sealed class GradingServiceTests
         var councilGrade = await councilService.CreateGradeAsync(new CreateGradeRequest
         {
             TopicRegistrationId = seed.RegistrationId,
-            ManualTotalScore = 8.0,
+            ManualTotalScore = 80,
             Comment = "Council member evaluation"
         });
 
-        Assert.Equal("CouncilMember", councilGrade.EvaluationType);
+        Assert.Equal("Reviewer", councilGrade.EvaluationType);
 
         // Both grades should exist in DB for the same registration
         var grades = await context.Grades.Where(g => g.TopicRegistrationId == seed.RegistrationId).ToListAsync();
@@ -180,14 +177,14 @@ public sealed class GradingServiceTests
         await supervisorService.CreateGradeAsync(new CreateGradeRequest
         {
             TopicRegistrationId = seed.RegistrationId,
-            ManualTotalScore = 8.0
+            ManualTotalScore = 80
         });
 
         // Grading again by same supervisor should throw
         await Assert.ThrowsAsync<InvalidOperationException>(() => supervisorService.CreateGradeAsync(new CreateGradeRequest
         {
             TopicRegistrationId = seed.RegistrationId,
-            ManualTotalScore = 9.0
+            ManualTotalScore = 90
         }));
     }
 
@@ -213,7 +210,7 @@ public sealed class GradingServiceTests
         // Supervisor tries to update locked grade -> throws
         await Assert.ThrowsAsync<InvalidOperationException>(() => supervisorService.UpdateGradeAsync(grade.Id, new UpdateGradeRequest
         {
-            ManualTotalScore = 9.0
+            ManualTotalScore = 90
         }));
     }
 
@@ -228,7 +225,7 @@ public sealed class GradingServiceTests
         var grade = await supervisorService.CreateGradeAsync(new CreateGradeRequest
         {
             TopicRegistrationId = seed.RegistrationId,
-            ManualTotalScore = 7.5
+            ManualTotalScore = 75
         });
 
         // Admin locks the grade
@@ -296,10 +293,7 @@ public sealed class GradingServiceTests
         {
             TopicRegistrationId = seed.RegistrationId,
             Comment = "Supervisor evaluation",
-            Details = new List<GradeDetailRequest>
-            {
-                new() { CriteriaId = seed.CriteriaId, Score = 9.5 }
-            }
+            ManualTotalScore = 95
         });
 
         var chairmanService = new GradingService(context, MockUser(seed.CouncilMemberId, "Lecturer"));
@@ -315,7 +309,7 @@ public sealed class GradingServiceTests
         {
             TopicRegistrationId = seed.RegistrationId,
             Comment = "Reviewer evaluation",
-            ManualTotalScore = 8.5
+            ManualTotalScore = 85
         });
 
         var adminService = new GradingService(context, adminUser);
@@ -325,7 +319,7 @@ public sealed class GradingServiceTests
 
         var finalGrade = await adminService.GetFinalGradeByRegistrationAsync(seed.RegistrationId);
         Assert.True(finalGrade.IsComplete);
-        Assert.Equal(9.0, finalGrade.FinalScore);
+        Assert.Equal(90.0, finalGrade.FinalScore);
 
         var statisticsService = new StatisticsService(context, TimeProvider.System);
         var pdfBytes = await statisticsService.GenerateStudentGradeReportPdfAsync(seed.StudentId);

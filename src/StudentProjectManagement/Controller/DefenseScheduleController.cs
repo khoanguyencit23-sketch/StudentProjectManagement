@@ -19,6 +19,13 @@ public sealed class DefenseScheduleController : BaseApiController
         _defenseScheduleService = defenseScheduleService;
     }
 
+    [HttpGet("my")]
+    [Authorize(Roles = "Admin,Lecturer,Student")]
+    public async Task<IActionResult> GetMySchedule(CancellationToken cancellationToken)
+    {
+        return await ExecuteAsync(() => _defenseScheduleService.GetMyScheduleAsync(cancellationToken));
+    }
+
     [HttpGet("committees")]
     public async Task<IActionResult> GetCommittees(CancellationToken cancellationToken)
     {

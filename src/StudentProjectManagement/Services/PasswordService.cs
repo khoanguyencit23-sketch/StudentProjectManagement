@@ -67,6 +67,12 @@ public sealed class PasswordService : IPasswordService
         var purpose = user.PasswordHash is null ? OtpPurpose.PasswordSetup : OtpPurpose.PasswordRecovery;
         var latest = await _db.OneTimePasswords.Where(x => x.NormalizedEmail == user.NormalizedEmail && x.Purpose == purpose)
             .OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync(ct);
+        if (latest?.LockedUntil is DateTimeOffset otpLockedUntil && otpLockedUntil > now)
+        {
+            var lockedSeconds = Math.Max(1, (int)Math.Ceiling((otpLockedUntil - now).TotalSeconds));
+            throw new InvalidOperationException($"OTP verification is temporarily locked. Try again in {lockedSeconds} second(s).");
+        }
+
         if (latest is not null && latest.ResendAvailableAt > now)
         {
             var seconds = Math.Max(1, (int)Math.Ceiling((latest.ResendAvailableAt - now).TotalSeconds));
@@ -123,10 +129,16 @@ public sealed class PasswordService : IPasswordService
 
         var now = _clock.GetUtcNow();
         var otp = await _db.OneTimePasswords.Where(x => x.UserId == user.Id && x.NormalizedEmail == normalized &&
-                (x.Purpose == OtpPurpose.PasswordSetup || x.Purpose == OtpPurpose.PasswordRecovery) &&
-                x.ConsumedAt == null && x.InvalidatedAt == null)
+                (x.Purpose == OtpPurpose.PasswordSetup || x.Purpose == OtpPurpose.PasswordRecovery))
             .OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync(ct);
         if (otp is null) throw new ArgumentException("The OTP is invalid, expired, or has already been used.");
+        if (otp.LockedUntil is DateTimeOffset otpLockedUntil && otpLockedUntil > now)
+        {
+            var lockedSeconds = Math.Max(1, (int)Math.Ceiling((otpLockedUntil - now).TotalSeconds));
+            throw new InvalidOperationException($"OTP verification is temporarily locked. Try again in {lockedSeconds} second(s).");
+        }
+        if (otp.ConsumedAt is not null || otp.InvalidatedAt is not null)
+            throw new ArgumentException("The OTP is invalid, expired, or has already been used.");
         if (otp.ExpiresAt <= now)
         {
             otp.InvalidatedAt = now; await _db.SaveChangesAsync(ct);
@@ -140,7 +152,11 @@ public sealed class PasswordService : IPasswordService
         if (!Verify(normalized, otp.Purpose, request.Otp, otp.CodeHash))
         {
             otp.FailedAttempts++;
-            if (otp.FailedAttempts >= otp.MaxAttempts) otp.InvalidatedAt = now;
+            if (otp.FailedAttempts >= otp.MaxAttempts)
+            {
+                otp.LockedUntil = now.AddMinutes(5);
+                otp.InvalidatedAt = now;
+            }
             _db.AuditLogs.Add(new AuditLog
             {
                 ActorUserId = user.Id,
@@ -160,6 +176,8 @@ public sealed class PasswordService : IPasswordService
             throw new InvalidOperationException("No password is configured. Use password setup instead.");
 
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword, BcryptWorkFactor);
+        user.PasswordLoginFailedAttempts = 0;
+        user.PasswordLoginLockedUntil = null;
         user.TokenVersion = Guid.NewGuid();
         user.RefreshTokenHash = null;
         user.RefreshTokenExpiresAt = null;

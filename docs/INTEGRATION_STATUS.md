@@ -2,7 +2,8 @@
 
 ## Target branch
 
-- Branch: `integration/cpms-six-modules-20261120`
+- Branch: `fix/cpms-v12-business-rules-20261121` (remediation branch)
+- Source: `integration/cpms-six-modules-20261120`
 - Base: `feature/account-auth-foundation`
 - Base commit: `c77007dd49601896bee6e024936a759b37dc6533`
 - Protected branches `main`, `dev`, and the user's working branch are not modified by this integration branch.
@@ -12,7 +13,7 @@
 | Module | Source and integration approach | Current branch status |
 |---|---|---|
 | Authentication & Authorization | Kept the validated Account/Auth implementation from the base branch. | Retained |
-| Topic Management | Ported Topic Categories from `dev` into the existing TopicService/DTO/EF model; preserved AccountStatus checks, ApprovedAccount and bootstrap Admin/University seeding. | Backend entities/service/API and API client integrated; category selector/filter UI on Admin/Lecturer/Student topic pages remains to be ported |
+| Topic Management | Ported Topic Categories from `dev` into the existing TopicService/DTO/EF model; preserved AccountStatus checks, ApprovedAccount and bootstrap Admin/University seeding. | Backend entities/service/API and API client integrated; category selector/filter UI is present on Admin/Lecturer/Student topic pages; Category Active/Inactive lifecycle remains outstanding |
 | Milestones & Project Progress | Ported consolidated-namespace Task/Progress models, service, DTOs, configuration, controller and API client; added task panels to Student/Lecturer milestones pages. | Backend + UI integrated; pending CI/runtime validation |
 | Submissions | Retained the existing SubmissionService and controller. | Retained |
 | Grading & Evaluation | Ported the compatible Grading Fix into the consolidated service/controller/DTO contract. | Backend final-grade endpoint, server-derived evaluator role and locked-final-grade statistics/report integrated |

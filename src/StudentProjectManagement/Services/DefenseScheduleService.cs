@@ -22,31 +22,87 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
 
     public async Task<IReadOnlyCollection<DefenseCommitteeDto>> GetCommitteesAsync(CancellationToken cancellationToken = default)
     {
-        var committees = await _context.DefenseCommittees
+        var viewerId = _currentUserService.UserId;
+        var query = _context.DefenseCommittees
             .Include(c => c.Members).ThenInclude(m => m.Lecturer)
             .Include(c => c.Slots).ThenInclude(s => s.TopicRegistration)!.ThenInclude(r => r!.Student)
             .Include(c => c.Slots).ThenInclude(s => s.TopicRegistration)!.ThenInclude(r => r!.Topic)
             .AsNoTracking()
+            .AsQueryable();
+
+        if (!IsAdmin)
+        {
+            if (viewerId is not Guid userId)
+                throw new UnauthorizedAccessException("An authenticated user is required to view defense schedules.");
+
+            if (IsLecturer)
+            {
+                query = query.Where(c =>
+                    c.CreatedBy == userId ||
+                    c.Members.Any(m => m.LecturerId == userId &&
+                        (m.MemberRole == "Chairman" || m.MemberRole == "Reviewer")) ||
+                    c.Slots.Any(s => s.TopicRegistration != null &&
+                        s.TopicRegistration.Topic != null &&
+                        s.TopicRegistration.Topic.SupervisorId == userId));
+            }
+            else if (string.Equals(_currentUserService.Role, nameof(UserRole.Student), StringComparison.OrdinalIgnoreCase))
+            {
+                // Students can see only their own scheduled defense, never other groups in the same committee.
+                query = query.Where(c => c.Slots.Any(s =>
+                    s.Status == "Scheduled" && s.TopicRegistration != null &&
+                    s.TopicRegistration.StudentId == userId));
+            }
+            else
+            {
+                throw new UnauthorizedAccessException("This account cannot view defense schedules.");
+            }
+        }
+
+        var committees = await query
             .OrderByDescending(c => c.DefenseDate)
             .ToListAsync(cancellationToken);
+
+        if (!IsAdmin && viewerId is Guid currentViewerId)
+        {
+            foreach (var committee in committees)
+            {
+                if (IsLecturer)
+                {
+                    var isChairmanOrReviewer = committee.Members.Any(m =>
+                        m.LecturerId == currentViewerId &&
+                        (m.MemberRole == "Chairman" || m.MemberRole == "Reviewer"));
+
+                    if (!isChairmanOrReviewer)
+                    {
+                        committee.Slots = committee.Slots
+                            .Where(s => s.TopicRegistration?.Topic?.SupervisorId == currentViewerId)
+                            .ToList();
+                    }
+                }
+                else
+                {
+                    committee.Slots = committee.Slots
+                        .Where(s => s.Status == "Scheduled" &&
+                                    s.TopicRegistration?.StudentId == currentViewerId)
+                        .ToList();
+                }
+            }
+        }
 
         return committees.Select(MapCommitteeToDto).ToList();
     }
 
+        public Task<IReadOnlyCollection<DefenseCommitteeDto>> GetMyScheduleAsync(CancellationToken cancellationToken = default) =>
+        GetCommitteesAsync(cancellationToken);
+
     public async Task<DefenseCommitteeDto> GetCommitteeByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var committee = await _context.DefenseCommittees
-            .Include(c => c.Members).ThenInclude(m => m.Lecturer)
-            .Include(c => c.Slots).ThenInclude(s => s.TopicRegistration)!.ThenInclude(r => r!.Student)
-            .Include(c => c.Slots).ThenInclude(s => s.TopicRegistration)!.ThenInclude(r => r!.Topic)
-            .AsNoTracking()
-            .FirstOrDefaultAsync(c => c.Id == id, cancellationToken)
+        var visibleCommittees = await GetCommitteesAsync(cancellationToken);
+        return visibleCommittees.FirstOrDefault(c => c.Id == id)
             ?? throw new KeyNotFoundException($"Defense committee with ID '{id}' was not found.");
-
-        return MapCommitteeToDto(committee);
     }
 
-    public async Task<DefenseCommitteeDto> CreateCommitteeAsync(
+        public async Task<DefenseCommitteeDto> CreateCommitteeAsync(
         CreateDefenseCommitteeRequest request,
         CancellationToken cancellationToken = default)
     {

@@ -8,5 +8,6 @@ public enum TaskStatus
     RevisionRequired = 3,
     Completed = 4,
     Blocked = 5,
-    Overdue = 6 // Derived for API display; never persisted as a task state.
+    Overdue = 6, // Derived warning only; never persisted as a task state.
+    Uncomplete = 7
 }

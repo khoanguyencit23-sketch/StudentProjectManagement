@@ -180,23 +180,52 @@ public sealed class AuthService : IAuthService
         var normalizedEmail = NormalizeEmail(request.Email);
         var user = await LoadUserByEmailAsync(normalizedEmail, cancellationToken);
 
-        if (user is null || user.PasswordHash is null ||
-            !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+        if (user is null || user.PasswordHash is null)
         {
             await RecordFailedLoginAsync(normalizedEmail, user?.Id, "INVALID_CREDENTIALS", cancellationToken);
             throw new UnauthorizedAccessException("Email or password is incorrect.");
         }
 
         if (user.AccountStatus != AccountStatus.Active)
-        {
-            await RecordFailedLoginAsync(normalizedEmail, user.Id, "ACCOUNT_LOCKED", cancellationToken);
             throw new UnauthorizedAccessException("This account is locked.");
-        }
+
         if (user.EmailVerificationStatus != EmailVerificationStatus.Verified)
-        {
-            await RecordFailedLoginAsync(normalizedEmail, user.Id, "EMAIL_NOT_VERIFIED", cancellationToken);
             throw new UnauthorizedAccessException("Please verify your email before signing in.");
+
+        var now = DateTimeOffset.UtcNow;
+        if (user.PasswordLoginLockedUntil is DateTimeOffset lockedUntil)
+        {
+            if (lockedUntil > now)
+                throw new UnauthorizedAccessException("Email/Password login is temporarily locked. Try again in five minutes.");
+
+            // Start a new sequence after the five-minute lockout expires.
+            user.PasswordLoginLockedUntil = null;
+            user.PasswordLoginFailedAttempts = 0;
         }
+
+        if (!BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+        {
+            user.PasswordLoginFailedAttempts++;
+            if (user.PasswordLoginFailedAttempts >= 5)
+                user.PasswordLoginLockedUntil = now.AddMinutes(5);
+
+            AddAudit("LOGIN_FAILED", user.Id, new
+            {
+                Method = "Password",
+                user.PasswordLoginFailedAttempts,
+                LockedUntil = user.PasswordLoginLockedUntil
+            });
+            await _dbContext.SaveChangesAsync(cancellationToken);
+
+            throw new UnauthorizedAccessException(
+                user.PasswordLoginLockedUntil.HasValue
+                    ? "The maximum number of incorrect passwords has been reached. Email/Password login is locked for five minutes."
+                    : "Email or password is incorrect.");
+        }
+
+        // Only a successful Email/Password login resets this counter; Google is independent.
+        user.PasswordLoginFailedAttempts = 0;
+        user.PasswordLoginLockedUntil = null;
 
         // BR-ACC-08/22: Pending and Rejected users can sign in, but receive only a restricted role claim.
         var roleName = GetAuthenticationRoleName(user);
