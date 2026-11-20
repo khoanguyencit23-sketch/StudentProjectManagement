@@ -32,12 +32,21 @@ public sealed class TopicServiceTests
 
         await using var context = CreateDbContext(mockUserService.Object);
 
+        var lecturerRole = new Role { Name = nameof(UserRole.Lecturer) };
         var supervisorUser = new User
         {
             Id = supervisorId,
             FullName = "Dr. Lecturer",
             Email = "lecturer@spm.local"
         };
+        supervisorUser.UserRoles.Add(new UserRoleAssignment
+        {
+            UserId = supervisorId,
+            RoleId = lecturerRole.Id,
+            User = supervisorUser,
+            Role = lecturerRole
+        });
+        context.Roles.Add(lecturerRole);
         context.Users.Add(supervisorUser);
         await context.SaveChangesAsync();
 
