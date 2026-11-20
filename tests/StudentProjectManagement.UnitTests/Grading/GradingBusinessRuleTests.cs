@@ -300,7 +300,7 @@ public sealed class GradingBusinessRuleTests
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
         var seed = await SeedAsync(db);
         var supervisor = new GradingService(db, MockUser(seed.SupervisorId, "Lecturer"));
-        await supervisor.CreateGradeAsync(ManualRequest(seed.RegistrationId, 8.5));
+        await supervisor.CreateGradeAsync(ManualRequest(seed.RegistrationId, 85));
 
         var student = new GradingService(db, MockUser(seed.StudentId, "Student"));
 
@@ -319,9 +319,9 @@ public sealed class GradingBusinessRuleTests
         var chairman = new GradingService(db, MockUser(seed.ChairmanId, "Lecturer"));
         var reviewer = new GradingService(db, MockUser(seed.ReviewerId, "Lecturer"));
 
-        var supervisorGrade = await supervisor.CreateGradeAsync(ManualRequest(seed.RegistrationId, 8));
-        var chairmanGrade = await chairman.CreateGradeAsync(ManualRequest(seed.RegistrationId, 9));
-        var reviewerGrade = await reviewer.CreateGradeAsync(ManualRequest(seed.RegistrationId, 10));
+        var supervisorGrade = await supervisor.CreateGradeAsync(ManualRequest(seed.RegistrationId, 80));
+        var chairmanGrade = await chairman.CreateGradeAsync(ManualRequest(seed.RegistrationId, 90));
+        var reviewerGrade = await reviewer.CreateGradeAsync(ManualRequest(seed.RegistrationId, 100));
         await admin.LockGradeAsync(supervisorGrade.Id);
         await admin.LockGradeAsync(chairmanGrade.Id);
         await admin.LockGradeAsync(reviewerGrade.Id);
