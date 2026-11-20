@@ -17,6 +17,7 @@ public sealed class DefenseSlotDto
     public string StudentName { get; set; } = string.Empty;
     public string TopicTitle { get; set; } = string.Empty;
     public DateTimeOffset ScheduledTime { get; set; }
+    public DateTimeOffset EndTime { get; set; }
     public string? Room { get; set; }
     public string Status { get; set; } = string.Empty;
 }
