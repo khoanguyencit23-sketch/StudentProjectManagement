@@ -122,7 +122,6 @@ public sealed class GradingController : BaseApiController
     }
 
     [HttpPut("{id:guid}/lock")]
-    [HttpPut("/api/grading/{id:guid}/lock")]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> LockGrade(
         Guid id,
