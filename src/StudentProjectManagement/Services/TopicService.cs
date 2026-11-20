@@ -646,8 +646,8 @@ public sealed class TopicService : ITopicService
                 .AnyAsync(link => !_context.TopicCategories.Any(other =>
                     other.TopicId == link.TopicId &&
                     other.CategoryId != categoryId &&
-                    other.Category != null &&
-                    other.Category.IsActive), cancellationToken);
+                    _context.Categories.Any(otherCategory =>
+                        otherCategory.Id == other.CategoryId && otherCategory.IsActive)), cancellationToken);
 
             if (wouldOrphanTopic)
                 throw new InvalidOperationException(
