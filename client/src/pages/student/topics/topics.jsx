@@ -9,6 +9,7 @@ const emptyProposalForm = {
   domain: "Web Development",
   supervisorId: "",
   proposalUrl: "",
+  categoryIds: [],
 };
 
 function Topics() {
@@ -18,6 +19,8 @@ function Topics() {
   const [search, setSearch] = useState("");
   const [department, setDepartment] = useState("All Departments");
   const [domain, setDomain] = useState("All Domains");
+  const [categories, setCategories] = useState([]);
+  const [categoryFilter, setCategoryFilter] = useState([]);
 
   const [selectedTopic, setSelectedTopic] = useState(null);
   const [proposalUrl, setProposalUrl] = useState("");
@@ -44,6 +47,7 @@ function Topics() {
       if (department !== "All Departments") params.major = department;
       if (domain !== "All Domains") params.domain = domain;
       if (search.trim()) params.keyword = search.trim();
+      if (categoryFilter.length > 0) params.categoryIds = categoryFilter;
 
       const response = await topicApi.getTopics(params);
       const items = response.data?.data?.items || response.data?.items || response.data || [];
@@ -54,6 +58,7 @@ function Topics() {
             title: t.title,
             description: t.description || "",
             category: t.domain || "General",
+            categories: Array.isArray(t.categories) ? t.categories : [],
             department: t.major || "Computer Science",
             lecturer: t.supervisorName || "Assigned Lecturer",
             currentSlots: t.currentSlots || 0,
@@ -73,18 +78,33 @@ function Topics() {
     } finally {
       setLoading(false);
     }
-  }, [department, domain, search]);
+  }, [department, domain, search, categoryFilter]);
+
+  const loadCategories = useCallback(async () => {
+    try {
+      const res = await topicApi.getCategories();
+      const items = res.data?.data || res.data || [];
+      if (Array.isArray(items)) setCategories(items);
+    } catch {
+      // Category loading is non-blocking; the topic list remains usable.
+    }
+  }, []);
 
   useEffect(() => {
     fetchTopics();
   }, [fetchTopics]);
+
+  useEffect(() => {
+    loadCategories();
+  }, [loadCategories]);
 
   const filteredTopics = topics.filter((topic) => {
     const matchSearch = topic.title
       .toLowerCase()
       .includes(search.toLowerCase()) ||
       topic.description.toLowerCase().includes(search.toLowerCase()) ||
-      topic.lecturer.toLowerCase().includes(search.toLowerCase());
+      topic.lecturer.toLowerCase().includes(search.toLowerCase()) ||
+      (topic.categories || []).some((category) => category.name.toLowerCase().includes(search.toLowerCase()));
 
     const matchDepartment =
       department === "All Departments" ||
@@ -94,8 +114,29 @@ function Topics() {
       domain === "All Domains" ||
       topic.category === domain;
 
-    return matchSearch && matchDepartment && matchDomain;
+    const matchCategory =
+      categoryFilter.length === 0 ||
+      (topic.categories || []).some((category) => categoryFilter.includes(category.id));
+
+    return matchSearch && matchDepartment && matchDomain && matchCategory;
   });
+
+  const toggleFilterCategory = (categoryId) => {
+    setCategoryFilter((previous) =>
+      previous.includes(categoryId)
+        ? previous.filter((id) => id !== categoryId)
+        : [...previous, categoryId]
+    );
+  };
+
+  const toggleProposalCategory = (categoryId) => {
+    setProposalData((previous) => ({
+      ...previous,
+      categoryIds: previous.categoryIds.includes(categoryId)
+        ? previous.categoryIds.filter((id) => id !== categoryId)
+        : [...previous.categoryIds, categoryId],
+    }));
+  };
 
   const handleApply = (topic) => {
     setSelectedTopic(topic);
@@ -228,6 +269,7 @@ function Topics() {
         domain: proposalData.domain.trim(),
         supervisorId: proposalData.supervisorId,
         proposalUrl: trimmedUrl,
+        categoryIds: proposalData.categoryIds,
       });
 
       setProposalSuccess("Your topic proposal has been submitted successfully to the selected supervisor!");
@@ -301,6 +343,37 @@ function Topics() {
         </button>
       </div>
 
+      {categories.length > 0 && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center", margin: "0 0 16px" }}>
+          <span style={{ fontSize: "13px", color: "#64748b", fontWeight: 500 }}>Filter by Category:</span>
+          {categories.map((category) => (
+            <button
+              key={category.id}
+              type="button"
+              onClick={() => toggleFilterCategory(category.id)}
+              aria-pressed={categoryFilter.includes(category.id)}
+              style={{
+                padding: "4px 12px",
+                borderRadius: "20px",
+                border: "1.5px solid",
+                borderColor: categoryFilter.includes(category.id) ? "#6366f1" : "#cbd5e1",
+                background: categoryFilter.includes(category.id) ? "#6366f1" : "#fff",
+                color: categoryFilter.includes(category.id) ? "#fff" : "#475569",
+                fontSize: "12px",
+                cursor: "pointer",
+              }}
+            >
+              {category.name}
+            </button>
+          ))}
+          {categoryFilter.length > 0 && (
+            <button type="button" onClick={() => setCategoryFilter([])} style={{ fontSize: "12px", color: "#ef4444", background: "none", border: "none", cursor: "pointer" }}>
+              Clear
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Result Count */}
       {error && (
         <div style={{ padding: "10px 14px", background: "#fee2e2", color: "#b91c1c", borderRadius: "8px", margin: "15px 0" }}>
@@ -323,6 +396,15 @@ function Topics() {
                 <span className="topic-category">
                   {topic.category}
                 </span>
+                {(topic.categories || []).length > 0 && (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
+                    {topic.categories.map((category) => (
+                      <span key={category.id} className="topic-category" style={{ background: "#ede9fc", color: "#6d28d9" }}>
+                        {category.name}
+                      </span>
+                    ))}
+                  </div>
+                )}
 
                 <span className={`topic-status ${topic.status.toLowerCase()}`}>
                   {topic.status}
@@ -587,6 +669,39 @@ function Topics() {
                     <option>Cyber Security</option>
                   </select>
                 </div>
+              </div>
+
+              <div className="apply-form-group">
+                <label>Categories</label>
+                {categories.length === 0 ? (
+                  <p style={{ color: "#64748b", fontSize: "13px" }}>No categories available.</p>
+                ) : (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "6px" }}>
+                    {categories.map((category) => (
+                      <label key={category.id} style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        padding: "5px 12px",
+                        borderRadius: "20px",
+                        border: "1.5px solid",
+                        borderColor: proposalData.categoryIds.includes(category.id) ? "#6366f1" : "#cbd5e1",
+                        background: proposalData.categoryIds.includes(category.id) ? "#ede9fc" : "#f8fafc",
+                        cursor: "pointer",
+                        fontSize: "13px",
+                        color: proposalData.categoryIds.includes(category.id) ? "#4f46e5" : "#475569",
+                        userSelect: "none",
+                      }}>
+                        <input
+                          type="checkbox"
+                          checked={proposalData.categoryIds.includes(category.id)}
+                          onChange={() => toggleProposalCategory(category.id)}
+                        />
+                        {category.name}
+                      </label>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="apply-form-group">
