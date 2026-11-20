@@ -232,7 +232,7 @@ public sealed class DefenseScheduleBusinessRuleTests
     {
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
         var seed = await SeedAsync(db);
-        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Lecturer"));
+        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Admin"));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.CreateCommitteeAsync(new CreateDefenseCommitteeRequest
@@ -279,7 +279,7 @@ public sealed class DefenseScheduleBusinessRuleTests
         db.TopicRegistrations.Add(pendingRegistration);
         await db.SaveChangesAsync();
 
-        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Lecturer"));
+        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Admin"));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.AssignSlotAsync(seed.CommitteeId,
@@ -291,7 +291,7 @@ public sealed class DefenseScheduleBusinessRuleTests
     {
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
         var seed = await SeedAsync(db);
-        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Lecturer"));
+        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Admin"));
 
         await Assert.ThrowsAsync<ArgumentException>(() =>
             service.AssignSlotAsync(seed.CommitteeId,
@@ -313,7 +313,7 @@ public sealed class DefenseScheduleBusinessRuleTests
         });
         await db.SaveChangesAsync();
 
-        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Lecturer"));
+        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Admin"));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.AssignSlotAsync(seed.CommitteeId,
@@ -335,7 +335,7 @@ public sealed class DefenseScheduleBusinessRuleTests
         });
         await db.SaveChangesAsync();
 
-        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Lecturer"));
+        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Admin"));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.AssignSlotAsync(seed.CommitteeId,
@@ -380,7 +380,7 @@ public sealed class DefenseScheduleBusinessRuleTests
         });
         await db.SaveChangesAsync();
 
-        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Lecturer"));
+        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Admin"));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.AssignSlotAsync(seed.CommitteeId,
@@ -402,7 +402,7 @@ public sealed class DefenseScheduleBusinessRuleTests
         });
         await db.SaveChangesAsync();
 
-        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Lecturer"));
+        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Admin"));
         var result = await service.AssignSlotAsync(seed.CommitteeId,
             SlotRequest(seed.RegistrationId, seed.ScheduledTime, "Room A"));
 
@@ -426,7 +426,7 @@ public sealed class DefenseScheduleBusinessRuleTests
         db.DefenseSlots.Add(slot);
         await db.SaveChangesAsync();
 
-        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Lecturer"));
+        var service = new DefenseScheduleService(db, MockUser(seed.LecturerId, "Admin"));
         var cancelled = await service.UpdateSlotStatusAsync(slot.Id,
             new UpdateDefenseSlotStatusRequest { Status = "cancelled" });
 
