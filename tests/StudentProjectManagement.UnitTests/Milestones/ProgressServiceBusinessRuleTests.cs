@@ -140,17 +140,35 @@ public sealed class ProgressServiceBusinessRuleTests
     }
 
     [Fact]
-    public async Task UpdateProgressAsync_ShouldNotAllowStudentToMarkTaskCompleted()
+    public async Task UpdateProgressAsync_ShouldAllowAssignedStudentToMarkTaskCompletedAtOneHundredPercent()
     {
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
         var seed = await SeedAsync(db, Now.AddDays(3));
         var task = await AddTaskAsync(db, seed);
         var service = new ProgressService(db, MockUser(seed.StudentId, "Student"), new FixedTimeProvider(Now));
 
-        await Assert.ThrowsAsync<ArgumentException>(() =>
+        var result = await service.UpdateProgressAsync(
+            task.Id,
+            ProgressRequest(task, status: ProgressTaskStatus.Completed, completionPercent: 100),
+            CancellationToken.None);
+
+        Assert.Equal(ProgressTaskStatus.Completed, result.Status);
+        Assert.Equal(100m, result.CompletionPercent);
+        Assert.Contains(await db.ProgressHistories.ToListAsync(), x => x.Action == "TaskCompletedByAssignee");
+    }
+
+    [Fact]
+    public async Task UpdateProgressAsync_ShouldRejectCompletedStatusBelowOneHundredPercent()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db, Now.AddDays(3));
+        var task = await AddTaskAsync(db, seed);
+        var service = new ProgressService(db, MockUser(seed.StudentId, "Student"), new FixedTimeProvider(Now));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.UpdateProgressAsync(
                 task.Id,
-                ProgressRequest(task, status: ProgressTaskStatus.Completed, completionPercent: 100),
+                ProgressRequest(task, status: ProgressTaskStatus.Completed, completionPercent: 99),
                 CancellationToken.None));
 
         var unchanged = await db.ProjectTasks.AsNoTracking().SingleAsync(x => x.Id == task.Id);
@@ -207,6 +225,56 @@ public sealed class ProgressServiceBusinessRuleTests
         Assert.Equal(ProgressTaskStatus.InProgress, result.Status);
         Assert.Null(result.BlockedReason);
         Assert.Contains(await db.ProgressHistories.ToListAsync(), x => x.Action == "TaskUnblocked");
+    }
+
+    [Fact]
+    public async Task MarkTaskUncompleteAsync_ShouldSubtractFromCompletionScoreAndKeepHistoryWhenRestored()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db, Now.AddDays(3));
+        var task = await AddTaskAsync(db, seed, status: ProgressTaskStatus.Completed, completionPercent: 100);
+        var supervisor = new ProgressService(db, MockUser(seed.SupervisorId, "Lecturer"), new FixedTimeProvider(Now));
+
+        var uncomplete = await supervisor.MarkTaskUncompleteAsync(
+            task.Id,
+            new MarkTaskUncompleteRequest { Reason = "Evidence did not meet the required quality." },
+            CancellationToken.None);
+        Assert.Equal(ProgressTaskStatus.Uncomplete, uncomplete.Status);
+        Assert.Equal("Evidence did not meet the required quality.", uncomplete.UncompleteReason);
+
+        var progressAfterUncomplete = await supervisor.GetProgressAsync(seed.TopicId, CancellationToken.None);
+        Assert.Equal(1, progressAfterUncomplete.UncompleteTaskCount);
+        Assert.Equal(99m, progressAfterUncomplete.GroupCompletionScore);
+
+        var student = new ProgressService(db, MockUser(seed.StudentId, "Student"), new FixedTimeProvider(Now));
+        var restored = await student.UpdateProgressAsync(
+            task.Id,
+            ProgressRequest(task, status: ProgressTaskStatus.Completed, completionPercent: 100,
+                rowVersion: Convert.FromBase64String(uncomplete.RowVersion)),
+            CancellationToken.None);
+
+        Assert.Equal(ProgressTaskStatus.Completed, restored.Status);
+        Assert.Null(restored.UncompleteReason);
+        var finalProgress = await supervisor.GetProgressAsync(seed.TopicId, CancellationToken.None);
+        Assert.Equal(0, finalProgress.UncompleteTaskCount);
+        Assert.Equal(100m, finalProgress.GroupCompletionScore);
+        Assert.Contains(await db.ProgressHistories.ToListAsync(), x => x.Action == "TaskMarkedUncomplete");
+        Assert.Contains(await db.ProgressHistories.ToListAsync(), x => x.Action == "TaskCompletedByAssignee");
+    }
+
+    [Fact]
+    public async Task MarkTaskUncompleteAsync_ShouldRequireAReason()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db, Now.AddDays(3));
+        var task = await AddTaskAsync(db, seed, status: ProgressTaskStatus.Completed, completionPercent: 100);
+        var supervisor = new ProgressService(db, MockUser(seed.SupervisorId, "Lecturer"), new FixedTimeProvider(Now));
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            supervisor.MarkTaskUncompleteAsync(
+                task.Id,
+                new MarkTaskUncompleteRequest { Reason = " " },
+                CancellationToken.None));
     }
 
     [Fact]
