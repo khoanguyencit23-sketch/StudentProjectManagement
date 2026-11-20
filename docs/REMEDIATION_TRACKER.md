@@ -19,8 +19,8 @@
 ## Remaining mandatory work
 
 ### Account & Auth
-- Add purpose-scoped OTP lockout for five minutes after five invalid attempts; keep the 60-second resend interval independent.
-- Add a separate Email/Password failed-login counter and five-minute lock after five consecutive wrong passwords. Google sign-in must not modify that counter.
+- Implemented on the remediation branch: purpose-scoped OTP lockout for five minutes after five invalid attempts; resend cooldown remains independently configured at 60 seconds.
+- Implemented on the remediation branch: separate Email/Password failed-login counter and five-minute lock after five consecutive wrong passwords. Successful Google sign-in does not modify the counter.
 - Audit every logging/console path and redact credentials, tokens, OTPs and password hashes.
 - Verify SMTP delivery in a configured environment for registration OTP, password recovery/setup OTP and account approval/rejection notifications.
 
@@ -34,9 +34,9 @@
 - Add Lecturer Proposal and Request Revision flows. Private proposal reads must include authorized Joined group members when groups exist.
 
 ### Progress Management
-- Add single-assignee self-select; a task must never be assigned to multiple students.
-- Add a Supervisor/Group Leader-only unblock transition; student assignees can report Blocked with a reason but cannot reopen it.
-- Add Task Weight and weighted Milestone/Group Progress calculations. Null/unconfigured weights mean equal weighting.
+- Partially implemented: backend and Lecturer UI now enforce exactly one assignee per Task. Member self-select for unassigned tasks awaits the Group/Task lifecycle design.
+- Partially implemented: Student can report Blocked with a reason and cannot reopen a Blocked task; Supervisor/Admin can reopen with history. Group Leader authorization awaits the GroupMember model.
+- Partially implemented: optional Task Weight and weighted Milestone/Group Progress are implemented; null weights are treated as equal. No Weight means equal weighting.
 - Keep Group Completion Score separate: max(0, 100 - current Uncomplete task count).
 - Add Uncomplete with mandatory reason and history; make the per-task personal contribution penalty a configurable System Setting (no hardcoded policy amount).
 - Add Supervisor reassignment while retaining the same Milestones, Tasks, History and Feedback records; revoke former Supervisor write access.
