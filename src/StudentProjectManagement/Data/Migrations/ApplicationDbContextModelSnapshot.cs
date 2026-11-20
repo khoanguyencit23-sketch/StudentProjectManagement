@@ -138,6 +138,9 @@ namespace StudentProjectManagement.Data.Migrations
                     b.Property<DateTimeOffset>("ScheduledTime")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<DateTimeOffset?>("EndTime")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(50)
