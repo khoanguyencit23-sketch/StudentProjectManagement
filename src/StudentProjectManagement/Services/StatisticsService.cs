@@ -155,6 +155,7 @@ public sealed class StatisticsService : IStatisticsService
             {
                 Id = s.Id,
                 ScheduledTime = s.ScheduledTime,
+                EndTime = s.EndTime ?? s.ScheduledTime.AddMinutes(20),
                 Room = s.Room,
                 Status = s.Status,
                 TopicTitle = s.TopicRegistration?.Topic?.Title ?? string.Empty
