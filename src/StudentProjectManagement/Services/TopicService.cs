@@ -227,6 +227,7 @@ public sealed class TopicService : ITopicService
 
             var oldSupervisorId = topic.SupervisorId;
             topic.SupervisorId = newSupervisor.Id;
+            topic.Supervisor = newSupervisor;
             _context.AuditLogs.Add(new AuditLog
             {
                 ActorUserId = currentUserId,
