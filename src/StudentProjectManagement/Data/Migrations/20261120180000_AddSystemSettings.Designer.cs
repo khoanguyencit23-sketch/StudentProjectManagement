@@ -3,7 +3,6 @@ using System;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using StudentProjectManagement.Data;
 
@@ -11,9 +10,7 @@ using StudentProjectManagement.Data;
 
 namespace StudentProjectManagement.Data.Migrations
 {
-    [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20261120180000_AddSystemSettings")]
-    partial class AddSystemSettings
+    public sealed partial class AddSystemSettings
     {
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
