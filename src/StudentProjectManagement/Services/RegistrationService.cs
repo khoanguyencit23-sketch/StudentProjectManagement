@@ -100,6 +100,12 @@ public sealed class RegistrationService : IRegistrationService
                 .OrderByDescending(x => x.CreatedAt)
                 .FirstOrDefaultAsync(cancellationToken);
 
+            if (latestChallenge?.LockedUntil is DateTimeOffset otpLockedUntil && otpLockedUntil > now)
+            {
+                var lockedSeconds = Math.Max(1, (int)Math.Ceiling((otpLockedUntil - now).TotalSeconds));
+                throw new InvalidOperationException($"OTP verification is temporarily locked. Try again in {lockedSeconds} second(s).");
+            }
+
             if (latestChallenge is not null && latestChallenge.ResendAvailableAt > now)
             {
                 var remainingSeconds = Math.Max(
@@ -220,6 +226,7 @@ public sealed class RegistrationService : IRegistrationService
                 });
                 if (challenge.FailedAttempts >= challenge.MaxAttempts)
                 {
+                    challenge.LockedUntil = now.AddMinutes(5);
                     challenge.InvalidatedAt = now;
                 }
 
