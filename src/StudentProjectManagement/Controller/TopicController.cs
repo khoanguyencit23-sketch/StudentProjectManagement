@@ -108,6 +108,37 @@ public sealed class TopicController : BaseApiController
         return await ExecuteAsync(() => _topicService.GetCategoriesAsync(cancellationToken));
     }
 
+    [HttpGet("categories/manage")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> GetManageCategories(CancellationToken cancellationToken)
+    {
+        return await ExecuteAsync(() => _topicService.GetManageCategoriesAsync(cancellationToken));
+    }
+
+    [HttpPost("categories")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> CreateCategory(
+        [FromBody] CreateCategoryRequest request,
+        CancellationToken cancellationToken)
+    {
+        return await ExecuteAsync(
+            () => _topicService.CreateCategoryAsync(request.Name, cancellationToken),
+            "Category created successfully.",
+            created: true);
+    }
+
+    [HttpPatch("categories/{id:guid}/active")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> SetCategoryActive(
+        Guid id,
+        [FromBody] SetCategoryActiveRequest request,
+        CancellationToken cancellationToken)
+    {
+        return await ExecuteAsync(
+            () => _topicService.SetCategoryActiveAsync(id, request.IsActive, cancellationToken),
+            "Category status updated successfully.");
+    }
+
     [HttpGet("my-applications")]
     [Authorize(Roles = "Student")]
     public async Task<IActionResult> GetMyApplications(CancellationToken cancellationToken)
