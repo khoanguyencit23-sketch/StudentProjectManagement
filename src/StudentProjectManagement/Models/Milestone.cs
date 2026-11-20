@@ -12,6 +12,10 @@ public sealed class Milestone : BaseEntity
 
     public string? Description { get; set; }
 
+    public MilestoneProgressStatus Status { get; set; } = MilestoneProgressStatus.Planned;
+
+    public ICollection<ProjectTask> Tasks { get; set; } = new List<ProjectTask>();
+
     /// <summary>Hạn nộp (UTC). Sau thời điểm này sinh viên không thể nộp hoặc nộp lại.</summary>
     public DateTimeOffset Deadline { get; set; }
 
