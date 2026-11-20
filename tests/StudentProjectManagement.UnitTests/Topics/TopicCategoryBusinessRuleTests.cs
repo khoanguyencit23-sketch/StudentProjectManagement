@@ -267,6 +267,27 @@ public sealed class TopicCategoryBusinessRuleTests
     }
 
     [Fact]
+    public async Task UpdateCategoryStatusAsync_ShouldRejectDeactivatingLastActiveCategoryOnTopic()
+    {
+        var adminId = Guid.NewGuid();
+        var user = new Mock<ICurrentUserService>();
+        user.Setup(x => x.UserId).Returns(adminId);
+        user.Setup(x => x.Role).Returns("Admin");
+        await using var db = CreateDbContext(user.Object);
+        var category = new Category { Name = "Only Category" };
+        var topic = CreateTopic(Guid.NewGuid());
+        db.Categories.Add(category);
+        db.Topics.Add(topic);
+        db.TopicCategories.Add(new TopicCategory { TopicId = topic.Id, CategoryId = category.Id });
+        await db.SaveChangesAsync();
+
+        var service = new TopicService(db, user.Object);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdateCategoryStatusAsync(category.Id, false));
+
+        Assert.True((await db.Categories.AsNoTracking().SingleAsync(x => x.Id == category.Id)).IsActive);
+        Assert.Empty(await db.AuditLogs.ToListAsync());
+    }
+    [Fact]
     public async Task UpdateCategoryStatusAsync_ShouldRejectNonAdmin()
     {
         var lecturerId = Guid.NewGuid();
