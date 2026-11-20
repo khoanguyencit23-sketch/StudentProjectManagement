@@ -21,18 +21,21 @@ public sealed class StatisticsController : BaseApiController
     }
 
     [HttpGet("dashboard")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> GetDashboardStats(CancellationToken cancellationToken)
     {
         return await ExecuteAsync(() => _statisticsService.GetDashboardStatsAsync(cancellationToken));
     }
 
     [HttpGet("topics-summary")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> GetTopicSummaries(CancellationToken cancellationToken)
     {
         return await ExecuteAsync(() => _statisticsService.GetTopicSummariesAsync(cancellationToken));
     }
 
     [HttpGet("report/pdf")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> DownloadPdfReport(CancellationToken cancellationToken)
     {
         var pdfBytes = await _statisticsService.GeneratePdfReportAsync(cancellationToken);
@@ -42,12 +45,14 @@ public sealed class StatisticsController : BaseApiController
     [HttpGet("student/{studentId:guid}/report-pdf")]
     [HttpGet("/api/statistics/student/{studentId:guid}/report-pdf")]
     [HttpGet("/api/v1/statistics/student/{studentId:guid}/report-pdf")]
+    [Authorize(Roles = "Admin,Student")]
     public async Task<IActionResult> ExportStudentReport(Guid studentId, CancellationToken cancellationToken)
     {
         var currentRole = User.Claims.FirstOrDefault(c => c.Type == System.Security.Claims.ClaimTypes.Role)?.Value;
-        if (string.Equals(currentRole, nameof(UserRole.Student), StringComparison.OrdinalIgnoreCase) && CurrentUser.UserId != studentId)
+        if (string.Equals(currentRole, nameof(UserRole.Student), StringComparison.OrdinalIgnoreCase) &&
+            CurrentUser.UserId != studentId)
         {
-            return UnauthorizedResponse("You cannot view other's results.");
+            return UnauthorizedResponse("You can export only your own defense result.");
         }
 
         try
