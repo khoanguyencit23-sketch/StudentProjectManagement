@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { topicApi, milestoneApi, gradingApi } from "../../../services/api";
@@ -114,6 +115,38 @@ export default function MyProject() {
         );
     }
 
+=======
+
+import "./my-project.css";
+
+const project = {
+    title: "E-commerce Platform",
+    code: "CPMS-2026-002",
+    domain: "Web Development",
+    department: "Computer Science",
+    lecturer: "Dr. Tran Van C",
+    status: "In Progress",
+    progress: 65,
+    startDate: "01/11/2026",
+    endDate: "30/04/2027"
+};
+
+const teamMembers = [
+    { id: 1, name: "Nguyen Van A", role: "Team Leader", email: "vana@student.eiu.edu.vn" },
+    { id: 2, name: "Tran Thi B", role: "Frontend Developer", email: "thib@student.eiu.edu.vn" },
+    { id: 3, name: "Le Van C", role: "Backend Developer", email: "vanc@student.eiu.edu.vn" }
+];
+
+const milestones = [
+    { id: 1, title: "Project Proposal", date: "15/11/2026", status: "Completed" },
+    { id: 2, title: "Requirement Analysis", date: "15/12/2026", status: "Completed" },
+    { id: 3, title: "System Design", date: "15/01/2027", status: "In Progress" },
+    { id: 4, title: "Implementation", date: "15/03/2027", status: "Upcoming" },
+    { id: 5, title: "Final Submission", date: "30/04/2027", status: "Upcoming" }
+];
+
+function MyProject() {
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
     return (
         <div className="my-project-page">
             <div className="my-project-header">
@@ -124,6 +157,7 @@ export default function MyProject() {
                 <span className="project-status">{project.status}</span>
             </div>
 
+<<<<<<< HEAD
             {error && (
                 <div style={{ padding: "12px 16px", background: "#fee2e2", color: "#b91c1c", borderRadius: "8px", marginBottom: "20px" }}>
                     {error}
@@ -139,22 +173,42 @@ export default function MyProject() {
                     </div>
                     <div className="project-progress-circle">
                         <strong>{progressPercentage}%</strong>
+=======
+            <section className="project-overview">
+                <div className="project-overview-top">
+                    <div>
+                        <span className="project-code">{project.code}</span>
+                        <h2>{project.title}</h2>
+                        <p>{project.domain} · {project.department}</p>
+                    </div>
+                    <div className="project-progress-circle">
+                        <strong>{project.progress}%</strong>
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
                         <span>Completed</span>
                     </div>
                 </div>
 
                 <div className="project-progress-info">
                     <div className="project-progress-label">
+<<<<<<< HEAD
                         <span>Milestone Progress</span>
                         <strong>{progressPercentage}%</strong>
                     </div>
                     <div className="project-progress-track">
                         <div style={{ width: `${progressPercentage}%` }}></div>
+=======
+                        <span>Overall Progress</span>
+                        <strong>{project.progress}%</strong>
+                    </div>
+                    <div className="project-progress-track">
+                        <div style={{ width: `${project.progress}%` }}></div>
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
                     </div>
                 </div>
 
                 <div className="project-dates">
                     <div>
+<<<<<<< HEAD
                         <span>Registered Date</span>
                         <strong>{project.createdAt ? new Date(project.createdAt).toLocaleDateString() : "N/A"}</strong>
                     </div>
@@ -163,6 +217,14 @@ export default function MyProject() {
                         <strong style={{ color: grade ? "#15803d" : "#64748b" }}>
                             {grade ? `${grade.totalScore.toFixed(2)} / 10` : "Pending Evaluation"}
                         </strong>
+=======
+                        <span>Start Date</span>
+                        <strong>{project.startDate}</strong>
+                    </div>
+                    <div>
+                        <span>Expected Completion</span>
+                        <strong>{project.endDate}</strong>
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
                     </div>
                 </div>
             </section>
@@ -174,17 +236,25 @@ export default function MyProject() {
                     </div>
 
                     <div className="supervisor-info">
+<<<<<<< HEAD
                         <div className="supervisor-avatar">
                             {project.supervisorName?.charAt(0) || "S"}
                         </div>
                         <div>
                             <h3>{project.supervisorName}</h3>
                             <p>Supervisor / Lecturer</p>
+=======
+                        <div className="supervisor-avatar">TC</div>
+                        <div>
+                            <h3>{project.lecturer}</h3>
+                            <p>Project Supervisor</p>
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
                         </div>
                     </div>
 
                     <div className="supervisor-contact">
                         <span>Department</span>
+<<<<<<< HEAD
                         <strong>{project.major}</strong>
                     </div>
 
@@ -194,10 +264,19 @@ export default function MyProject() {
                             <strong>{project.supervisorEmail}</strong>
                         </div>
                     )}
+=======
+                        <strong>{project.department}</strong>
+                    </div>
+
+                    <button className="project-secondary-btn">
+                        Contact Supervisor
+                    </button>
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
                 </section>
 
                 <section className="project-panel">
                     <div className="project-panel-heading">
+<<<<<<< HEAD
                         <h2>Project Milestones ({milestones.length})</h2>
                     </div>
 
@@ -234,3 +313,54 @@ export default function MyProject() {
         </div>
     );
 }
+=======
+                        <h2>Project Team</h2>
+                        <span>{teamMembers.length} Members</span>
+                    </div>
+
+                    <div className="team-member-list">
+                        {teamMembers.map((member) => (
+                            <div className="team-member" key={member.id}>
+                                <div className="team-avatar">
+                                    {member.name.split(" ").map(word => word[0]).slice(-2).join("")}
+                                </div>
+                                <div className="team-member-info">
+                                    <h3>{member.name}</h3>
+                                    <p>{member.role}</p>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </section>
+            </div>
+
+            <section className="project-panel project-milestones">
+                <div className="project-panel-heading">
+                    <div>
+                        <h2>Project Milestones</h2>
+                        <p>Track the important stages of your project.</p>
+                    </div>
+                    <span>{milestones.filter(item => item.status === "Completed").length}/{milestones.length} Completed</span>
+                </div>
+
+                <div className="milestone-list">
+                    {milestones.map((milestone) => (
+                        <div className="milestone-item" key={milestone.id}>
+                            <div className={`milestone-dot ${milestone.status.toLowerCase().replace(" ", "-")}`}></div>
+                            <div className="milestone-info">
+                                <h3>{milestone.title}</h3>
+                                <p>{milestone.date}</p>
+                            </div>
+                            <span className={`milestone-status ${milestone.status.toLowerCase().replace(" ", "-")}`}>
+                                {milestone.status}
+                            </span>
+                        </div>
+                    ))}
+                </div>
+            </section>
+        </div>
+    );
+}
+
+export default MyProject;
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9

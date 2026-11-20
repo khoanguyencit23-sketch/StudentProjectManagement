@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { authApi } from "../../services/api";
 import "./lecturer-layout.css";
@@ -20,13 +21,24 @@ function LecturerLayout() {
         navigate("/login");
     };
 
+=======
+
+import { Link, NavLink, Outlet } from "react-router-dom";
+import "./lecturer-layout.css";
+
+function LecturerLayout() {
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
     return (
         <div className="lecturer-layout">
             <aside className="lecturer-sidebar">
                 <div className="lecturer-sidebar-brand">
                     <div>
                         <Link to="/" className="lecturer-logo">
+<<<<<<< HEAD
                             <span>C.P.M.S</span><br />
+=======
+                            <span>C.P.M.S</span><br></br>
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
                             <span>Lecturer Portal</span>
                         </Link>
                     </div>
@@ -48,6 +60,10 @@ function LecturerLayout() {
                         <span>▤</span> Manage Topics
                     </NavLink>
 
+<<<<<<< HEAD
+=======
+                    {/* Applications */}
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
                     <NavLink to="/lecturer/applications">
                         <span>▣</span> Applications
                     </NavLink>
@@ -64,6 +80,7 @@ function LecturerLayout() {
                         <span>▣</span> Submissions & Feedback
                     </NavLink>
 
+<<<<<<< HEAD
                     <NavLink to="/lecturer/grading">
                         <span>★</span> Grading & Evaluation
                     </NavLink>
@@ -72,6 +89,8 @@ function LecturerLayout() {
                         <span>📅</span> Defense Schedule
                     </NavLink>
 
+=======
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
                     <NavLink to="/lecturer/profile">
                         <span>⚙</span> My Profile
                     </NavLink>
@@ -81,6 +100,7 @@ function LecturerLayout() {
                     <NavLink to="/">
                         <span>←</span> Back to Homepage
                     </NavLink>
+<<<<<<< HEAD
                     <button
                         onClick={handleLogout}
                         style={{
@@ -98,6 +118,8 @@ function LecturerLayout() {
                     >
                         <span>🚪</span> Log out
                     </button>
+=======
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
                 </div>
             </aside>
 
@@ -108,6 +130,7 @@ function LecturerLayout() {
                         <p>Capstone Project Management System</p>
                     </div>
 
+<<<<<<< HEAD
                     <div style={{ display: "flex", alignItems: "center", gap: "15px" }}>
                         <div className="lecturer-topbar-user">
                             <div className="lecturer-topbar-avatar">{initial}</div>
@@ -132,6 +155,14 @@ function LecturerLayout() {
                         >
                             Log out
                         </button>
+=======
+                    <div className="lecturer-topbar-user">
+                        <div className="lecturer-topbar-avatar">N</div>
+                        <div>
+                            <strong>Dr. Nguyen</strong>
+                            <span>Lecturer</span>
+                        </div>
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
                     </div>
                 </header>
 

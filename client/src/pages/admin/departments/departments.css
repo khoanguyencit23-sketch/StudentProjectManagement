@@ -210,6 +210,7 @@
     font-size: 11px;
 }
 
+<<<<<<< HEAD
 .adp-code-badge {
     display: inline-block;
     padding: 3px 8px;
@@ -222,6 +223,8 @@
     border: 1px solid #e2e8f0;
 }
 
+=======
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
 .adp-status {
     display: inline-block;
     padding: 5px 10px;

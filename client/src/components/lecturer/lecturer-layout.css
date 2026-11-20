@@ -3,8 +3,11 @@
     display: flex;
     min-height: 100vh;
     background: #f1f5f9;
+<<<<<<< HEAD
     overflow-x: hidden;
     max-width: 100vw;
+=======
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
 }
 
 .lecturer-sidebar {
@@ -97,7 +100,10 @@
 .lecturer-main {
     flex: 1;
     min-width: 0;
+<<<<<<< HEAD
     overflow-x: hidden;
+=======
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
 }
 
 .lecturer-topbar {
@@ -157,8 +163,11 @@
 
 .lecturer-page-content {
     padding: 28px;
+<<<<<<< HEAD
     max-width: 100%;
     box-sizing: border-box;
+=======
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
 }
 
 @media (max-width: 900px) {

@@ -7,6 +7,7 @@ Kiến trúc Backend được tổ chức tinh gọn theo cấu trúc **một pr
 
 ## 1. Công nghệ & Nền tảng
 
+<<<<<<< HEAD
 - **Backend:** .NET 8 / ASP.NET Core Web API
 - **ORM & Database:** Entity Framework Core 8, SQL Server / LocalDB
 - **Xác thực & Phân quyền:** JWT Bearer (Token + Refresh Token rotation), BCrypt WorkFactor 12, Role-based (Admin, Lecturer, Student)
@@ -176,3 +177,40 @@ The backend now includes task planning, assignees, progress updates, supervisor 
 The supplied source currently models an approved topic registration as an individual `StudentId`; it does not contain the `Project`, `Group`, or `GroupLeader` entities described in FR-03. To keep the new backend compatible with the existing schema, `topicId` is used as the project identifier and approved individual registrations are used for task assignment and access checks. Consequently, the current source cannot enforce a distinct Group Leader-only review submission, whole-group visibility, reassignment after a member leaves, supervisor handover, project-cancellation read-only mode, or group dissolution rules. Those require the group/project domain model to be added by the team before those FR-03 cases can be implemented accurately.
 
 The repository also has no notification delivery infrastructure; this module records progress changes and feedback but does not yet send the FR-03 email/in-app notifications. Apply the new EF Core migration `20261120150000_AddProgressManagement` before using the endpoints.
+=======
+## Module Progress Management (Milestone / Task / Progress / Feedback)
+
+Theo tài liệu *Business Rules – Progress Management v1.0*. Trong repo hiện tại `Topic` đóng vai trò Project,
+nhóm = các `TopicRegistration` đã `Approved`; Supervisor = `Topic.SupervisorId`.
+
+**12 API** (tiền tố `/api/v1` theo NFR-04):
+
+| Controller | Method | Endpoint | Quyền |
+|---|---|---|---|
+| Milestone | GET | `/projects/{projectId}/milestones` | Supervisor, Leader, Member |
+| Milestone | POST | `/projects/{projectId}/milestones` | Supervisor |
+| Milestone | PUT | `/milestones/{id}` | Supervisor |
+| Milestone | PATCH | `/milestones/{id}/completion` | Supervisor |
+| Task | POST | `/milestones/{milestoneId}/tasks` | Supervisor |
+| Task | PUT | `/tasks/{id}` | Supervisor |
+| Task | PATCH | `/tasks/{id}/progress` | Thành viên được giao (Supervisor) |
+| Task | POST | `/tasks/{id}/submit-review` | Group Leader (Supervisor) |
+| Task | PATCH | `/tasks/{id}/review` | Supervisor |
+| Progress | GET | `/projects/{projectId}/progress` | Supervisor, Leader, Member |
+| Progress | GET | `/projects/{projectId}/progresshistory` | Supervisor, Leader, Member |
+| TaskFeedback | POST | `/tasks/{id}/feedback` | Supervisor |
+
+Điểm chính:
+
+- **Phân quyền theo dự án** (`ProjectAccessService`): kiểm tra `ProjectId` + quan hệ thành viên, không chỉ Role. Admin được xem như Supervisor (override).
+- **Task status:** `ToDo → InProgress ⇄ Blocked → SubmittedForReview → Completed | RevisionRequired → InProgress ...`. Thành viên chỉ đặt `InProgress`/`Blocked`; chỉ Supervisor xác nhận `Completed` (có thể xác nhận trực tiếp).
+- **Overdue** không lưu DB: tính từ deadline và status (`IsOverdue`, danh sách quá hạn/sắp đến hạn trong dashboard).
+- **Tiến độ** tự tính theo trọng số: `Σ(weight × %) / Σ weight` (mặc định weight = 1); người dùng không tự nhập % tổng.
+- **Progress History** là append-only (không có API sửa/xóa); ghi cùng transaction với thay đổi, gồm trạng thái/tiến độ/deadline cũ và mới.
+- **Đồng thời (EX-PRO-10):** `RowVersion` trên Milestone và Task; request PUT/PATCH phải gửi lại `rowVersion` đã đọc, nếu dữ liệu đã bị người khác sửa trả 409.
+- **Chỉ đọc (EX-PRO-09):** Topic không ở trạng thái `OpenForRegistration`/`Assigned` thì không tạo/cập nhật được.
+- **Minh chứng** chỉ là URL `http/https`.
+- **Thông báo (mục 8):** phát qua `IProgressNotifier` (hiện chỉ ghi log), chưa có kênh in-app/email.
+
+> Migration `AddProgressManagementModule` đã kèm trong repo. Sau khi pull, chạy `dotnet ef database update`.
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9

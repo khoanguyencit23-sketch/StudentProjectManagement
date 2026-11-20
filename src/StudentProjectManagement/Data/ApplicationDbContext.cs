@@ -33,7 +33,13 @@ public sealed class ApplicationDbContext : DbContext
 
     public DbSet<Milestone> Milestones => Set<Milestone>();
 
-    public DbSet<Submission> Submissions => Set<Submission>();
+    public DbSet<ProjectTask> ProjectTasks => Set<ProjectTask>();
+
+    public DbSet<ProjectTaskAssignee> ProjectTaskAssignees => Set<ProjectTaskAssignee>();
+
+    public DbSet<TaskFeedback> TaskFeedbacks => Set<TaskFeedback>();
+
+    public DbSet<ProgressHistory> ProgressHistories => Set<ProgressHistory>();
 
     public DbSet<ProjectTask> ProjectTasks => Set<ProjectTask>();
     public DbSet<TaskAssignee> TaskAssignees => Set<TaskAssignee>();
