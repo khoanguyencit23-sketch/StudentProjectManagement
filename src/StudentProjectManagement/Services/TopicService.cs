@@ -447,9 +447,18 @@ public sealed class TopicService : ITopicService
         var currentUserId = _currentUserService.UserId;
         var isAdmin = string.Equals(_currentUserService.Role, "Admin", StringComparison.OrdinalIgnoreCase);
 
-        if (!isAdmin && topic.SupervisorId != currentUserId)
+        var isAssignedCommitteeMember = currentUserId is Guid lecturerId &&
+            await _context.DefenseSlots.AnyAsync(
+                slot => slot.TopicRegistration != null &&
+                        slot.TopicRegistration.TopicId == topicId &&
+                        slot.Committee != null &&
+                        slot.Committee.Members.Any(member => member.LecturerId == lecturerId &&
+                            (member.MemberRole == "Chairman" || member.MemberRole == "Reviewer")),
+                cancellationToken);
+
+        if (!isAdmin && topic.SupervisorId != currentUserId && !isAssignedCommitteeMember)
         {
-            throw new UnauthorizedAccessException("You do not have permission to view registrations for this topic.");
+            throw new UnauthorizedAccessException("Only the topic supervisor, assigned Chairman/Reviewer or an administrator can view registrations for this topic.");
         }
 
         var registrations = await _context.TopicRegistrations
