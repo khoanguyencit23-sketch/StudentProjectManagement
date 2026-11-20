@@ -53,6 +53,7 @@ public sealed class TopicServiceTests
             Major = "Computer Science",
             Domain = "Artificial Intelligence",
             MaxSlots = 3,
+            SupervisorId = supervisorId,
             CategoryIds = new List<Guid> { category.Id }
         };
 
