@@ -134,6 +134,7 @@ export const progressApi = {
     createTask: (milestoneId, data) => api.post(`/api/v1/milestones/${milestoneId}/tasks`, data),
     updateTask: (id, data) => api.put(`/api/v1/tasks/${id}`, data),
     updateTaskProgress: (id, data) => api.patch(`/api/v1/tasks/${id}/progress`, data),
+    unblockTask: (id) => api.patch(`/api/v1/tasks/${id}/unblock`),
     submitTaskForReview: (id) => api.post(`/api/v1/tasks/${id}/submit-review`),
     reviewTask: (id, data) => api.patch(`/api/v1/tasks/${id}/review`, data),
     addFeedback: (id, data) => api.post(`/api/v1/tasks/${id}/feedback`, data),
