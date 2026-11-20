@@ -130,6 +130,20 @@ public sealed class TopicService : ITopicService
             throw new UnauthorizedAccessException("User is not authenticated.");
         }
 
+        if (request.SupervisorId == Guid.Empty)
+            throw new ArgumentException("A Lecturer must be assigned as the topic Supervisor.");
+
+        var assignedSupervisor = await _context.Users
+            .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
+            .SingleOrDefaultAsync(u => u.Id == request.SupervisorId, cancellationToken);
+
+        if (assignedSupervisor is null ||
+            assignedSupervisor.AccountStatus != AccountStatus.Active ||
+            assignedSupervisor.ApprovalStatus != ApprovalStatus.Approved ||
+            assignedSupervisor.EmailVerificationStatus != EmailVerificationStatus.Verified ||
+            !assignedSupervisor.UserRoles.Any(ur => ur.Role.Name == nameof(UserRole.Lecturer)))
+            throw new ArgumentException("The selected Supervisor must be an active, approved and verified Lecturer.");
+
         // Validate category references before creating the Topic so invalid requests
         // cannot leave an orphan Topic row behind.
         EnsureAtLeastOneCategory(request.CategoryIds);
@@ -144,7 +158,7 @@ public sealed class TopicService : ITopicService
             MaxSlots = request.MaxSlots,
             CurrentSlots = 0,
             Status = TopicStatus.OpenForRegistration,
-            SupervisorId = currentUserId
+            SupervisorId = request.SupervisorId
         };
 
         _context.Topics.Add(topic);
@@ -412,7 +426,7 @@ public sealed class TopicService : ITopicService
         var lecturers = await _context.Users
             .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
             .AsNoTracking()
-            .Where(u => u.UserRoles.Any(ur => ur.Role.Name == lecturerRoleName) && u.AccountStatus == AccountStatus.Active && !u.IsDeleted)
+            .Where(u => u.UserRoles.Any(ur => ur.Role.Name == lecturerRoleName) && u.AccountStatus == AccountStatus.Active && u.ApprovalStatus == ApprovalStatus.Approved && u.EmailVerificationStatus == EmailVerificationStatus.Verified && !u.IsDeleted)
             .OrderBy(u => u.FullName)
             .ToListAsync(cancellationToken);
 
