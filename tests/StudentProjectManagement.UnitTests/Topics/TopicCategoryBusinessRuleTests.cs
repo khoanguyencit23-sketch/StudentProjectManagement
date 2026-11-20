@@ -21,6 +21,27 @@ public sealed class TopicCategoryBusinessRuleTests
         return new ApplicationDbContext(options, currentUserService);
     }
 
+    private static async Task AddApprovedLecturerAsync(ApplicationDbContext db, Guid lecturerId)
+    {
+        var role = new Role { Name = nameof(UserRole.Lecturer) };
+        var lecturer = new User
+        {
+            Id = lecturerId,
+            FullName = "Lecturer",
+            Email = "lecturer@example.test"
+        };
+        lecturer.UserRoles.Add(new UserRoleAssignment
+        {
+            UserId = lecturerId,
+            RoleId = role.Id,
+            User = lecturer,
+            Role = role
+        });
+        db.Roles.Add(role);
+        db.Users.Add(lecturer);
+        await db.SaveChangesAsync();
+    }
+
     private static Topic CreateTopic(Guid supervisorId, string title = "Test topic")
     {
         return new Topic
@@ -46,12 +67,7 @@ public sealed class TopicCategoryBusinessRuleTests
         user.Setup(x => x.Role).Returns("Lecturer");
 
         await using var db = CreateDbContext(user.Object);
-        db.Users.Add(new User
-        {
-            Id = lecturerId,
-            FullName = "Lecturer One",
-            Email = "lecturer@example.test"
-        });
+        await AddApprovedLecturerAsync(db, lecturerId);
 
         var web = new Category { Name = "Web Development" };
         var ai = new Category { Name = "Artificial Intelligence" };
@@ -84,12 +100,7 @@ public sealed class TopicCategoryBusinessRuleTests
         user.Setup(x => x.Role).Returns("Lecturer");
 
         await using var db = CreateDbContext(user.Object);
-        db.Users.Add(new User
-        {
-            Id = lecturerId,
-            FullName = "Lecturer One",
-            Email = "lecturer@example.test"
-        });
+        await AddApprovedLecturerAsync(db, lecturerId);
         await db.SaveChangesAsync();
 
         var service = new TopicService(db, user.Object);
@@ -100,6 +111,7 @@ public sealed class TopicCategoryBusinessRuleTests
             Major = "Computer Science",
             Domain = "Software Engineering",
             MaxSlots = 3,
+            SupervisorId = lecturerId,
             CategoryIds = new List<Guid> { Guid.NewGuid() }
         };
 
@@ -118,12 +130,7 @@ public sealed class TopicCategoryBusinessRuleTests
         user.Setup(x => x.Role).Returns("Lecturer");
 
         await using var db = CreateDbContext(user.Object);
-        db.Users.Add(new User
-        {
-            Id = lecturerId,
-            FullName = "Lecturer One",
-            Email = "lecturer@example.test"
-        });
+        await AddApprovedLecturerAsync(db, lecturerId);
         var category = new Category { Name = "Web Development" };
         db.Categories.Add(category);
         await db.SaveChangesAsync();
@@ -136,6 +143,7 @@ public sealed class TopicCategoryBusinessRuleTests
             Major = "Computer Science",
             Domain = "Software Engineering",
             MaxSlots = 3,
+            SupervisorId = lecturerId,
             CategoryIds = new List<Guid> { category.Id, category.Id }
         };
 
