@@ -78,7 +78,7 @@ public sealed class DefenseScheduleBusinessRuleTests
             CreateUser(studentId, "Student One", "student@example.test", studentRole),
             CreateUser(otherStudentId, "Student Two", "student2@example.test", studentRole));
 
-        var defenseDate = DateTimeOffset.UtcNow.Date.AddDays(5);
+        var defenseDate = new DateTimeOffset(DateTime.UtcNow.Date.AddDays(5), TimeSpan.Zero);
         var scheduledTime = defenseDate.AddHours(10);
         var committee = new DefenseCommittee
         {
