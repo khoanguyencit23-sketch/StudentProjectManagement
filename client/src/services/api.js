@@ -137,6 +137,7 @@ export const progressApi = {
     unblockTask: (id) => api.patch(`/api/v1/tasks/${id}/unblock`),
     submitTaskForReview: (id) => api.post(`/api/v1/tasks/${id}/submit-review`),
     reviewTask: (id, data) => api.patch(`/api/v1/tasks/${id}/review`, data),
+    markTaskUncomplete: (id, reason) => api.patch(`/api/v1/tasks/${id}/uncomplete`, { reason }),
     addFeedback: (id, data) => api.post(`/api/v1/tasks/${id}/feedback`, data),
     replyFeedback: (id, data) => api.post(`/api/v1/tasks/${id}/feedback/replies`, data),
     getFeedback: (id) => api.get(`/api/v1/tasks/${id}/feedback`),
