@@ -273,7 +273,7 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
             _context.DefenseSlots.Add(slot);
             await _context.SaveChangesAsync(cancellationToken);
     
-            return new DefenseSlotDto
+            var response = new DefenseSlotDto
             {
                 Id = slot.Id,
                 CommitteeId = slot.CommitteeId,
@@ -286,6 +286,7 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
                 Status = slot.Status
             };
             await transaction.CommitAsync(cancellationToken);
+            return response;
         });
     }
     public async Task<DefenseSlotDto> UpdateSlotStatusAsync(
