@@ -1221,6 +1221,7 @@ namespace StudentProjectManagement.Data.Migrations
                     b.Property<string>("Result").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
                     b.Property<int>("Status").HasColumnType("int");
                     b.Property<decimal>("CompletionPercent").HasPrecision(5, 2).HasColumnType("decimal(5,2)");
+                    b.Property<decimal>("Weight").ValueGeneratedOnAdd().HasPrecision(7, 2).HasColumnType("decimal(7,2)").HasDefaultValue(1m);
                     b.Property<string>("EvidenceUrl").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
                     b.Property<string>("Title").IsRequired().HasMaxLength(250).HasColumnType("nvarchar(250)");
                     b.Property<DateTimeOffset?>("UpdatedAt").HasColumnType("datetimeoffset");
