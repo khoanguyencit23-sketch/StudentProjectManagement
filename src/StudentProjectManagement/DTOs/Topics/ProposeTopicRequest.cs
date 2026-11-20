@@ -26,5 +26,6 @@ public sealed class ProposeTopicRequest
     [Url]
     public string ProposalUrl { get; set; } = string.Empty;
 
+    [MinLength(1, ErrorMessage = "Select at least one active category.")]
     public List<Guid> CategoryIds { get; set; } = new();
 }
