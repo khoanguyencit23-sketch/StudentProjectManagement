@@ -8,6 +8,7 @@ public interface IProgressService
     Task<TaskDto> CreateTaskAsync(Guid milestoneId, CreateTaskRequest request, CancellationToken ct);
     Task<TaskDto> UpdateTaskAsync(Guid taskId, UpdateTaskRequest request, CancellationToken ct);
     Task<TaskDto> UpdateProgressAsync(Guid taskId, UpdateTaskProgressRequest request, CancellationToken ct);
+    Task<TaskDto> UnblockTaskAsync(Guid taskId, CancellationToken ct);
     Task<TaskDto> SubmitForReviewAsync(Guid taskId, CancellationToken ct);
     Task<TaskDto> ReviewTaskAsync(Guid taskId, ReviewTaskRequest request, CancellationToken ct);
     Task<ProjectProgressDto> GetProgressAsync(Guid topicId, CancellationToken ct);
