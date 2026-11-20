@@ -38,6 +38,7 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
             if (IsLecturer)
             {
                 query = query.Where(c =>
+                    c.CreatedBy == userId ||
                     c.Members.Any(m => m.LecturerId == userId &&
                         (m.MemberRole == "Chairman" || m.MemberRole == "Reviewer")) ||
                     c.Slots.Any(s => s.TopicRegistration != null &&
@@ -91,7 +92,10 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
         return committees.Select(MapCommitteeToDto).ToList();
     }
 
-        public async Task<DefenseCommitteeDto> GetCommitteeByIdAsync(Guid id, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyCollection<DefenseCommitteeDto>> GetMyScheduleAsync(CancellationToken cancellationToken = default) =>
+        GetCommitteesAsync(cancellationToken);
+
+    public async Task<DefenseCommitteeDto> GetCommitteeByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var visibleCommittees = await GetCommitteesAsync(cancellationToken);
         return visibleCommittees.FirstOrDefault(c => c.Id == id)
