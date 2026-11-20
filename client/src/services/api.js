@@ -164,6 +164,7 @@ export const gradingApi = {
 
 // ==================== DEFENSE SCHEDULE API ====================
 export const defenseApi = {
+    getMySchedule: () => api.get("/api/v1/DefenseSchedule/my"),
     getCommittees: () => api.get("/api/v1/DefenseSchedule/committees"),
     getCommitteeById: (id) => api.get(`/api/v1/DefenseSchedule/committees/${id}`),
     createCommittee: (data) => api.post("/api/v1/DefenseSchedule/committees", data),
