@@ -236,6 +236,45 @@ public sealed class GradingBusinessRuleTests
     }
 
     [Fact]
+    public async Task GetGradeByRegistrationAsync_ShouldDenyStudentAccessToEvaluatorLevelDetails()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db);
+        var supervisor = new GradingService(db, MockUser(seed.SupervisorId, "Lecturer"));
+        await supervisor.CreateGradeAsync(ManualRequest(seed.RegistrationId, 8.5));
+
+        var student = new GradingService(db, MockUser(seed.StudentId, "Student"));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            student.GetGradeByRegistrationAsync(seed.RegistrationId));
+    }
+
+    [Fact]
+    public async Task GetFinalGradeByRegistrationAsync_ShouldAllowStudentToViewOwnCompletedFinalResult()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db);
+        var admin = new GradingService(db, MockUser(Guid.NewGuid(), "Admin"));
+
+        var supervisor = new GradingService(db, MockUser(seed.SupervisorId, "Lecturer"));
+        var chairman = new GradingService(db, MockUser(seed.ChairmanId, "Lecturer"));
+        var reviewer = new GradingService(db, MockUser(seed.ReviewerId, "Lecturer"));
+
+        var supervisorGrade = await supervisor.CreateGradeAsync(ManualRequest(seed.RegistrationId, 8));
+        var chairmanGrade = await chairman.CreateGradeAsync(ManualRequest(seed.RegistrationId, 9));
+        var reviewerGrade = await reviewer.CreateGradeAsync(ManualRequest(seed.RegistrationId, 10));
+        await admin.LockGradeAsync(supervisorGrade.Id);
+        await admin.LockGradeAsync(chairmanGrade.Id);
+        await admin.LockGradeAsync(reviewerGrade.Id);
+
+        var student = new GradingService(db, MockUser(seed.StudentId, "Student"));
+        var result = await student.GetFinalGradeByRegistrationAsync(seed.RegistrationId);
+
+        Assert.True(result.IsComplete);
+        Assert.Equal(9d, result.FinalScore);
+    }
+
+    [Fact]
     public async Task GetFinalGradeByRegistrationAsync_ShouldDenyStudentWhoDoesNotOwnRegistration()
     {
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
