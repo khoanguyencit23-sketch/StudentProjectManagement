@@ -108,10 +108,10 @@ public sealed class GradingService : IGradingService
 
         var currentUserId = _currentUserService.UserId;
         var isSupervisor = grade.TopicRegistration?.Topic?.SupervisorId == currentUserId;
-        var isStudentOwner = grade.TopicRegistration?.StudentId == currentUserId;
         var isGrader = grade.GradedBy == currentUserId;
 
-        if (!IsAdmin && !isSupervisor && !isStudentOwner && !isGrader)
+        // Students must use the final-grade endpoint; this endpoint returns evaluator-level details.
+        if (!IsAdmin && !IsSupervisor && !isGrader)
         {
             var isCouncilMember = await _context.DefenseSlots
                 .AnyAsync(s => s.TopicRegistrationId == topicRegistrationId &&
