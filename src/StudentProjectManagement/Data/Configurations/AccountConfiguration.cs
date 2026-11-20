@@ -30,6 +30,7 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
             .HasSentinel((AccountStatus)0);
         builder.Property(x => x.RequestedRole).HasMaxLength(50);
         builder.Property(x => x.RejectionReason).HasMaxLength(1000);
+        builder.Property(x => x.FailedLoginAttempts).HasDefaultValue(0);
         builder.Property(x => x.RefreshTokenHash).HasMaxLength(64);
         builder.Property(x => x.TokenVersion).HasDefaultValueSql("NEWID()");
 
