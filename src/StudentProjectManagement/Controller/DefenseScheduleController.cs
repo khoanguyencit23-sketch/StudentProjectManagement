@@ -38,7 +38,7 @@ public sealed class DefenseScheduleController : BaseApiController
     }
 
     [HttpPost("committees")]
-    [Authorize(Roles = "Admin")
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> CreateCommittee(
         [FromBody] CreateDefenseCommitteeRequest request,
         CancellationToken cancellationToken)
