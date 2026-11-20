@@ -112,6 +112,22 @@ public sealed class TopicService : ITopicService
             throw new KeyNotFoundException($"Topic with ID '{id}' was not found.");
         }
 
+        if (topic.IsStudentProposal &&
+            !string.Equals(_currentUserService.Role, "Admin", StringComparison.OrdinalIgnoreCase))
+        {
+            if (_currentUserService.UserId is not Guid viewerId)
+                throw new UnauthorizedAccessException("Authentication is required to view this proposal.");
+
+            var isProposerOrSupervisor =
+                topic.ProposedByStudentId == viewerId || topic.SupervisorId == viewerId;
+            var isAttachedStudent = await _context.TopicRegistrations.AnyAsync(
+                r => r.TopicId == topic.Id && r.StudentId == viewerId,
+                cancellationToken);
+
+            if (!isProposerOrSupervisor && !isAttachedStudent)
+                throw new UnauthorizedAccessException("This student-proposed topic is private.");
+        }
+
         return MapToDto(topic);
     }
 

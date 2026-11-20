@@ -132,7 +132,7 @@ public sealed class TopicController : BaseApiController
     }
 
     [HttpPut("{topicId:guid}/registrations/{registrationId:guid}/status")]
-    [Authorize(Roles = "Lecturer,Admin")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> ReviewRegistration(
         Guid topicId,
         Guid registrationId,
