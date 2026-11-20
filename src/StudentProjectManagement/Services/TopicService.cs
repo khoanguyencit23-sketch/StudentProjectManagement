@@ -629,6 +629,29 @@ public sealed class TopicService : ITopicService
             .ToListAsync(cancellationToken);
     }
 
+    public async Task UpdateCategoryStatusAsync(Guid categoryId, bool isActive, CancellationToken cancellationToken = default)
+    {
+        if (!string.Equals(_currentUserService.Role, "Admin", StringComparison.OrdinalIgnoreCase))
+            throw new UnauthorizedAccessException("Only administrators may change Category status.");
+
+        var category = await _context.Categories.FirstOrDefaultAsync(x => x.Id == categoryId, cancellationToken)
+            ?? throw new KeyNotFoundException($"Category '{categoryId}' was not found.");
+        if (category.IsActive == isActive)
+            throw new InvalidOperationException("The Category already has the requested status.");
+
+        var previous = category.IsActive;
+        category.IsActive = isActive;
+        _context.AuditLogs.Add(new AuditLog
+        {
+            ActorUserId = _currentUserService.UserId,
+            Action = isActive ? "CATEGORY_ACTIVATED" : "CATEGORY_DEACTIVATED",
+            EntityName = "Category",
+            EntityId = category.Id,
+            BeforeData = JsonSerializer.Serialize(new { IsActive = previous }),
+            AfterData = JsonSerializer.Serialize(new { IsActive = category.IsActive, category.Name })
+        });
+        await _context.SaveChangesAsync(cancellationToken);
+    }
     private static void EnsureAtLeastOneCategory(IReadOnlyCollection<Guid>? categoryIds)
     {
         if (categoryIds is null || categoryIds.Count == 0)
