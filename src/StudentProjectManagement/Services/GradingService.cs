@@ -313,11 +313,6 @@ public sealed class GradingService : IGradingService
             Comment = request.Comment?.Trim()
         };
 
-        foreach (var detail in details)
-        {
-            detail.Grade = grade;
-            grade.Details.Add(detail);
-        }
 
         _context.Grades.Add(grade);
         await _context.SaveChangesAsync(cancellationToken);
