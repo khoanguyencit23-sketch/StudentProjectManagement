@@ -1,4 +1,7 @@
 using StudentProjectManagement.DTOs.Milestones;
+using Microsoft.EntityFrameworkCore;
+using Moq;
+using StudentProjectManagement.Services.Interfaces;
 using StudentProjectManagement.Models;
 using StudentProjectManagement.Services;
 using static StudentProjectManagement.UnitTests.Milestones.MilestoneTestHelpers;
@@ -105,6 +108,39 @@ public sealed class MilestoneServiceTests
 
         Assert.Equal("Proposal (extended)", result.Title);
         Assert.Equal(Now.AddDays(10), result.Deadline);
+    }
+
+    [Fact]
+    public async Task UpdateMilestoneAsync_ShouldAuditAndNotifyDeadlineChange_WithoutChangingTaskDeadlines()
+    {
+        await using var context = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(context, Now.AddDays(3));
+        var taskDeadline = Now.AddDays(2);
+        var task = new ProjectTask
+        {
+            MilestoneId = seed.MilestoneId,
+            Title = "Existing task",
+            Deadline = taskDeadline
+        };
+        context.ProjectTasks.Add(task);
+        await context.SaveChangesAsync();
+
+        var email = new Mock<IEmailSender>();
+        email.Setup(x => x.SendEmailAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        var service = new MilestoneService(context, MockUser(seed.SupervisorId, "Lecturer"), new FixedTimeProvider(Now), email.Object);
+
+        await service.UpdateMilestoneAsync(seed.MilestoneId, new UpdateMilestoneRequest
+        {
+            Title = "Proposal extended",
+            Deadline = Now.AddDays(10)
+        });
+
+        var persistedTask = await context.ProjectTasks.AsNoTracking().SingleAsync(x => x.Id == task.Id);
+        Assert.Equal(taskDeadline, persistedTask.Deadline);
+        var audit = await context.AuditLogs.SingleAsync(x => x.EntityId == seed.MilestoneId && x.Action == "MILESTONE_DEADLINE_CHANGED");
+        Assert.Contains(taskDeadline.ToString("O"), audit.BeforeData ?? string.Empty);
+        email.Verify(x => x.SendEmailAsync("a@spm.local", It.IsAny<string>(), It.Is<string>(body => body.Contains("Task deadlines inside this milestone have not been changed automatically.")), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
