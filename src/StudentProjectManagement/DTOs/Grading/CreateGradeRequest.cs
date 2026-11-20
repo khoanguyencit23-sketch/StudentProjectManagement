@@ -30,9 +30,10 @@ public sealed class CreateGradeRequest
     /// <summary>
     /// Danh sách điểm theo từng tiêu chí. Nếu để rỗng thì phải cung cấp TotalScore.
     /// </summary>
+    /// <summary>Legacy field retained for payload compatibility; official grading rejects criterion details.</summary>
     public List<GradeDetailRequest> Details { get; set; } = new();
 
-    /// <summary>Điểm tổng nhập thủ công (dùng khi không có tiêu chí chi tiết).</summary>
-    [Range(0, 10)]
+    /// <summary>One official total score on a 0-100 scale.</summary>
+    [Range(0, 100)]
     public double? ManualTotalScore { get; set; }
 }
