@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using System.Data;
 using StudentProjectManagement.Data;
 using StudentProjectManagement.DTOs.Defense;
 using StudentProjectManagement.Models;
@@ -200,86 +201,92 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
     {
         EnsureCanManage();
 
-        var committee = await _context.DefenseCommittees
-            .Include(c => c.Members)
-            .FirstOrDefaultAsync(c => c.Id == committeeId, cancellationToken)
-            ?? throw new KeyNotFoundException($"Defense committee with ID '{committeeId}' was not found.");
-
-        var start = request.ScheduledTime.ToUniversalTime();
-        var end = (request.EndTime ?? start.AddMinutes(20)).ToUniversalTime();
-        if (start <= DateTimeOffset.UtcNow)
-            throw new ArgumentException("Defense slot must be scheduled in the future.");
-        if (start.UtcDateTime.Date != committee.DefenseDate.UtcDateTime.Date)
-            throw new ArgumentException("Defense slot must be scheduled on the committee's defense date.");
-        if (end - start != TimeSpan.FromMinutes(20))
-            throw new ArgumentException("Each defense slot must be exactly 20 minutes.");
-        if (string.IsNullOrWhiteSpace(request.Room))
-            throw new ArgumentException("A room is required for the defense day.");
-
-        var registration = await _context.TopicRegistrations
-            .Include(r => r.Student)
-            .Include(r => r.Topic)
-            .FirstOrDefaultAsync(r => r.Id == request.TopicRegistrationId, cancellationToken)
-            ?? throw new KeyNotFoundException($"TopicRegistration with ID '{request.TopicRegistrationId}' was not found.");
-        if (registration.Status != RegistrationStatus.Approved)
-            throw new InvalidOperationException("Can only schedule defense for approved topic registrations.");
-
-        var requiredRoles = new[] { "Chairman", "Reviewer", "Supervisor" };
-        if (committee.Members.Count != 3 ||
-            committee.Members.Select(m => m.LecturerId).Distinct().Count() != 3 ||
-            committee.Members.Select(m => m.MemberRole.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 3 ||
-            requiredRoles.Any(role => !committee.Members.Any(m => string.Equals(m.MemberRole.Trim(), role, StringComparison.OrdinalIgnoreCase))))
-            throw new InvalidOperationException("A defense committee must contain exactly three different lecturers: Chairman, Reviewer and Supervisor.");
-        if (!committee.Members.Any(m =>
-                m.LecturerId == registration.Topic!.SupervisorId &&
-                string.Equals(m.MemberRole.Trim(), "Supervisor", StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidOperationException("The committee Supervisor must be the actual Supervisor assigned to the topic.");
-
-        var alreadyScheduled = await _context.DefenseSlots
-            .AnyAsync(s => s.TopicRegistrationId == request.TopicRegistrationId && s.Status.ToUpper() != "CANCELLED", cancellationToken);
-        if (alreadyScheduled)
-            throw new InvalidOperationException("This topic registration already has an active defense schedule.");
-
-        // All sessions on one defense date share one room and run sequentially, without overlap.
-        var dayStart = new DateTimeOffset(start.UtcDateTime.Date, TimeSpan.Zero);
-        var dayEnd = dayStart.AddDays(1);
-        var existingDaySlots = await _context.DefenseSlots
-            .Where(s => s.ScheduledTime >= dayStart && s.ScheduledTime < dayEnd && s.Status.ToUpper() != "CANCELLED")
-            .ToListAsync(cancellationToken);
-        var normalizedRoom = request.Room.Trim();
-        if (existingDaySlots.Any(s => !string.Equals(s.Room?.Trim(), normalizedRoom, StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidOperationException("All defense sessions on the same day must use one shared room.");
-        foreach (var existing in existingDaySlots)
+        var strategy = _context.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
         {
-            var existingEnd = existing.EndTime ?? existing.ScheduledTime.AddMinutes(20);
-            if (start < existingEnd && end > existing.ScheduledTime)
-                throw new InvalidOperationException("Defense sessions on the same day must run sequentially and must not overlap.");
-        }
-
-        var slot = new DefenseSlot
-        {
-            CommitteeId = committeeId,
-            TopicRegistrationId = request.TopicRegistrationId,
-            ScheduledTime = start,
-            EndTime = end,
-            Room = normalizedRoom,
-            Status = "Scheduled"
-        };
-        _context.DefenseSlots.Add(slot);
-        await _context.SaveChangesAsync(cancellationToken);
-
-        return new DefenseSlotDto
-        {
-            Id = slot.Id,
-            CommitteeId = slot.CommitteeId,
-            TopicRegistrationId = slot.TopicRegistrationId,
-            StudentName = registration.Student?.FullName ?? string.Empty,
-            TopicTitle = registration.Topic?.Title ?? string.Empty,
-            ScheduledTime = slot.ScheduledTime,
-            EndTime = slot.EndTime ?? slot.ScheduledTime.AddMinutes(20),
-            Room = slot.Room,
-            Status = slot.Status
-        };
+            await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+            var committee = await _context.DefenseCommittees
+                .Include(c => c.Members)
+                .FirstOrDefaultAsync(c => c.Id == committeeId, cancellationToken)
+                ?? throw new KeyNotFoundException($"Defense committee with ID '{committeeId}' was not found.");
+    
+            var start = request.ScheduledTime.ToUniversalTime();
+            var end = (request.EndTime ?? start.AddMinutes(20)).ToUniversalTime();
+            if (start <= DateTimeOffset.UtcNow)
+                throw new ArgumentException("Defense slot must be scheduled in the future.");
+            if (start.UtcDateTime.Date != committee.DefenseDate.UtcDateTime.Date)
+                throw new ArgumentException("Defense slot must be scheduled on the committee's defense date.");
+            if (end - start != TimeSpan.FromMinutes(20))
+                throw new ArgumentException("Each defense slot must be exactly 20 minutes.");
+            if (string.IsNullOrWhiteSpace(request.Room))
+                throw new ArgumentException("A room is required for the defense day.");
+    
+            var registration = await _context.TopicRegistrations
+                .Include(r => r.Student)
+                .Include(r => r.Topic)
+                .FirstOrDefaultAsync(r => r.Id == request.TopicRegistrationId, cancellationToken)
+                ?? throw new KeyNotFoundException($"TopicRegistration with ID '{request.TopicRegistrationId}' was not found.");
+            if (registration.Status != RegistrationStatus.Approved)
+                throw new InvalidOperationException("Can only schedule defense for approved topic registrations.");
+    
+            var requiredRoles = new[] { "Chairman", "Reviewer", "Supervisor" };
+            if (committee.Members.Count != 3 ||
+                committee.Members.Select(m => m.LecturerId).Distinct().Count() != 3 ||
+                committee.Members.Select(m => m.MemberRole.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != 3 ||
+                requiredRoles.Any(role => !committee.Members.Any(m => string.Equals(m.MemberRole.Trim(), role, StringComparison.OrdinalIgnoreCase))))
+                throw new InvalidOperationException("A defense committee must contain exactly three different lecturers: Chairman, Reviewer and Supervisor.");
+            if (!committee.Members.Any(m =>
+                    m.LecturerId == registration.Topic!.SupervisorId &&
+                    string.Equals(m.MemberRole.Trim(), "Supervisor", StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("The committee Supervisor must be the actual Supervisor assigned to the topic.");
+    
+            var alreadyScheduled = await _context.DefenseSlots
+                .AnyAsync(s => s.TopicRegistrationId == request.TopicRegistrationId && s.Status.ToUpper() != "CANCELLED", cancellationToken);
+            if (alreadyScheduled)
+                throw new InvalidOperationException("This topic registration already has an active defense schedule.");
+    
+            // All sessions on one defense date share one room and run sequentially, without overlap.
+            var dayStart = new DateTimeOffset(start.UtcDateTime.Date, TimeSpan.Zero);
+            var dayEnd = dayStart.AddDays(1);
+            var existingDaySlots = await _context.DefenseSlots
+                .Where(s => s.ScheduledTime >= dayStart && s.ScheduledTime < dayEnd && s.Status.ToUpper() != "CANCELLED")
+                .ToListAsync(cancellationToken);
+            var normalizedRoom = request.Room.Trim();
+            if (existingDaySlots.Any(s => !string.Equals(s.Room?.Trim(), normalizedRoom, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("All defense sessions on the same day must use one shared room.");
+            foreach (var existing in existingDaySlots)
+            {
+                var existingEnd = existing.EndTime ?? existing.ScheduledTime.AddMinutes(20);
+                if (start < existingEnd && end > existing.ScheduledTime)
+                    throw new InvalidOperationException("Defense sessions on the same day must run sequentially and must not overlap.");
+            }
+    
+            var slot = new DefenseSlot
+            {
+                CommitteeId = committeeId,
+                TopicRegistrationId = request.TopicRegistrationId,
+                ScheduledTime = start,
+                EndTime = end,
+                Room = normalizedRoom,
+                Status = "Scheduled"
+            };
+            _context.DefenseSlots.Add(slot);
+            await _context.SaveChangesAsync(cancellationToken);
+    
+            return new DefenseSlotDto
+            {
+                Id = slot.Id,
+                CommitteeId = slot.CommitteeId,
+                TopicRegistrationId = slot.TopicRegistrationId,
+                StudentName = registration.Student?.FullName ?? string.Empty,
+                TopicTitle = registration.Topic?.Title ?? string.Empty,
+                ScheduledTime = slot.ScheduledTime,
+                EndTime = slot.EndTime ?? slot.ScheduledTime.AddMinutes(20),
+                Room = slot.Room,
+                Status = slot.Status
+            };
+            await transaction.CommitAsync(cancellationToken);
+        });
     }
     public async Task<DefenseSlotDto> UpdateSlotStatusAsync(
         Guid slotId,
