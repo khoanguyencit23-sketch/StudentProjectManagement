@@ -4,12 +4,13 @@ import { useEffect, useState } from "react";
 import "./account-status.css";
 
 export default function AccountStatus() {
-    let user = null;
-    try {
-        user = JSON.parse(localStorage.getItem("user") || "null");
-    } catch {
-        user = null;
-    }
+    const [user] = useState(() => {
+        try {
+            return JSON.parse(localStorage.getItem("user") || "null");
+        } catch {
+            return null;
+        }
+    });
 
     const [account, setAccount] = useState(null);
     const [fullName, setFullName] = useState(user?.fullName || "");

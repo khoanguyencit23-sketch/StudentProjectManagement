@@ -17,7 +17,7 @@ function Register() {
     const [step, setStep] = useState("details");
     const [expiresAt, setExpiresAt] = useState(null);
     const [resendAvailableAt, setResendAvailableAt] = useState(null);
-    const [now, setNow] = useState(Date.now());
+    const [now, setNow] = useState(0);
     const [error, setError] = useState("");
     const [success, setSuccess] = useState("");
     const [loading, setLoading] = useState(false);
@@ -38,7 +38,9 @@ function Register() {
     }, []);
 
     useEffect(() => {
-        const timer = window.setInterval(() => setNow(Date.now()), 1000);
+        const updateNow = () => setNow(Date.now());
+        updateNow();
+        const timer = window.setInterval(updateNow, 1000);
         return () => window.clearInterval(timer);
     }, []);
 
