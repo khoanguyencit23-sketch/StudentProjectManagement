@@ -108,6 +108,14 @@ public sealed class TopicController : BaseApiController
         return await ExecuteAsync(() => _topicService.GetCategoriesAsync(cancellationToken));
     }
 
+    [HttpPatch("categories/{id:guid}/status")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> UpdateCategoryStatus(Guid id, [FromBody] UpdateCategoryStatusRequest request, CancellationToken cancellationToken)
+    {
+        return await ExecuteAsync(
+            () => _topicService.UpdateCategoryStatusAsync(id, request.IsActive, cancellationToken),
+            "Category status updated successfully.");
+    }
     [HttpGet("my-applications")]
     [Authorize(Roles = "Student")]
     public async Task<IActionResult> GetMyApplications(CancellationToken cancellationToken)
