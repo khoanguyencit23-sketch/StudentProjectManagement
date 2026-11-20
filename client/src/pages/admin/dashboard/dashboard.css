@@ -33,8 +33,12 @@
     font-size: 12px;
 }
 
+<<<<<<< HEAD
 .ad-stat-grid,
 .ad-stats-grid {
+=======
+.ad-stat-grid {
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 17px;
@@ -43,11 +47,17 @@
 
 .ad-stat-card {
     display: flex;
+<<<<<<< HEAD
     flex-direction: column;
+=======
+    align-items: center;
+    gap: 15px;
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
     padding: 20px;
     border: 1px solid #e8edf4;
     border-radius: 11px;
     background: #fff;
+<<<<<<< HEAD
     box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 
@@ -220,6 +230,8 @@
     padding: 3px 12px;
     border-radius: 20px;
     border: 1px solid #e2e8f0;
+=======
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
 }
 
 .ad-stat-icon {

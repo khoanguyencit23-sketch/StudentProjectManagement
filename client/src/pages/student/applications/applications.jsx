@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 import { useState, useEffect } from "react";
 import { topicApi } from "../../../services/api";
 import "./applications.css";
@@ -43,6 +44,43 @@ function Applications() {
     }, []);
 
     const filteredApplications = applications.filter((application) => {
+=======
+
+import { useState } from "react";
+import "./applications.css";
+
+const applicationData = [
+    {
+        id: 1,
+        title: "AI-based Student Recommendation System",
+        lecturer: "Dr. Nguyen Thi B",
+        department: "Computer Science",
+        date: "10/11/2026",
+        status: "Pending"
+    },
+    {
+        id: 2,
+        title: "E-commerce Platform",
+        lecturer: "Dr. Tran Van C",
+        department: "Computer Science",
+        date: "08/11/2026",
+        status: "Approved"
+    },
+    {
+        id: 3,
+        title: "Smart Home IoT System",
+        lecturer: "Dr. Pham Van K",
+        department: "Electrical Engineering",
+        date: "05/11/2026",
+        status: "Rejected"
+    }
+];
+
+function Applications() {
+    const [activeFilter, setActiveFilter] = useState("All");
+
+    const filteredApplications = applicationData.filter((application) => {
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
         return activeFilter === "All" || application.status === activeFilter;
     });
 
@@ -55,6 +93,7 @@ function Applications() {
                 </div>
             </div>
 
+<<<<<<< HEAD
             {error && (
                 <div style={{ padding: "10px 14px", background: "#fee2e2", color: "#b91c1c", borderRadius: "8px", marginBottom: "15px" }}>
                     {error}
@@ -65,26 +104,49 @@ function Applications() {
                 <div className="application-stat-card">
                     <span>Total Applications</span>
                     <h2>{loading ? "..." : applications.length}</h2>
+=======
+            <div className="application-stats">
+                <div className="application-stat-card">
+                    <span>Total Applications</span>
+                    <h2>{applicationData.length}</h2>
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
                 </div>
 
                 <div className="application-stat-card">
                     <span>Pending</span>
+<<<<<<< HEAD
                     <h2>{applications.filter(a => a.status === "Pending").length}</h2>
+=======
+                    <h2>{applicationData.filter(a => a.status === "Pending").length}</h2>
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
                 </div>
 
                 <div className="application-stat-card">
                     <span>Approved</span>
+<<<<<<< HEAD
                     <h2>{applications.filter(a => a.status === "Approved").length}</h2>
+=======
+                    <h2>{applicationData.filter(a => a.status === "Approved").length}</h2>
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
                 </div>
 
                 <div className="application-stat-card">
                     <span>Rejected</span>
+<<<<<<< HEAD
                     <h2>{applications.filter(a => a.status === "Rejected").length}</h2>
                 </div>
             </div>
 
             <div className="application-table-card">
                 <div className="application-toolbar">
+=======
+                    <h2>{applicationData.filter(a => a.status === "Rejected").length}</h2>
+                </div>
+            </div>
+
+            <div className="applications-content">
+                <div className="applications-toolbar">
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
                     <h2>Application History</h2>
 
                     <div className="application-filters">
@@ -100,6 +162,7 @@ function Applications() {
                     </div>
                 </div>
 
+<<<<<<< HEAD
                 <div className="application-table-wrapper">
                     <table className="application-table">
                         <thead>
@@ -147,6 +210,35 @@ function Applications() {
                             )}
                         </tbody>
                     </table>
+=======
+                <div className="applications-list">
+                    {filteredApplications.length > 0 ? (
+                        filteredApplications.map((application) => (
+                            <div className="application-card" key={application.id}>
+                                <div className="application-info">
+                                    <h3>{application.title}</h3>
+                                    <p>{application.lecturer}</p>
+                                    <span>{application.department}</span>
+                                    <small>Applied on: {application.date}</small>
+                                </div>
+
+                                <div className="application-actions">
+                                    <span className={`application-status ${application.status.toLowerCase()}`}>
+                                        {application.status}
+                                    </span>
+
+                                    {application.status === "Pending" && (
+                                        <button className="withdraw-btn">
+                                            Withdraw
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+                        ))
+                    ) : (
+                        <p className="no-applications">No applications found.</p>
+                    )}
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
                 </div>
             </div>
         </div>

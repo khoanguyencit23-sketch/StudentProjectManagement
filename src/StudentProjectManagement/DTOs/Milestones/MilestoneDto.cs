@@ -18,6 +18,8 @@ public sealed class MilestoneDto
 
     public DateTimeOffset Deadline { get; init; }
 
+    public MilestoneProgressStatus Status { get; init; }
+
     /// <summary>true nếu đã quá hạn nộp tại thời điểm truy vấn.</summary>
     public bool IsOverdue { get; init; }
 

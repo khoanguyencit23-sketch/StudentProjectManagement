@@ -1,9 +1,13 @@
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+<<<<<<< HEAD
 import { authApi } from "../../services/api";
+=======
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
 import "./admin-layout.css";
 
 function AdminLayout() {
     const navigate = useNavigate();
+<<<<<<< HEAD
     const user = JSON.parse(localStorage.getItem("user") || "{}");
     const displayName = user.fullName || "Administrator";
     const initial = displayName.charAt(0).toUpperCase();
@@ -19,6 +23,8 @@ function AdminLayout() {
         localStorage.removeItem("user");
         navigate("/login");
     };
+=======
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
 
     const menuItems = [
         { path: "/admin/dashboard", icon: "▦", label: "Dashboard" },
@@ -35,8 +41,13 @@ function AdminLayout() {
                 <div className="admin-brand">
                     <div>
                         <Link to="/" className="admin-logo">
+<<<<<<< HEAD
                             <span>C.P.M.S</span><br />
                             <span>Admin Portal</span>
+=======
+                            <span>C.P.M.S</span><br></br>
+                        <span>Admin Portal</span>
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
                         </Link>
                     </div>
                 </div>
@@ -67,6 +78,7 @@ function AdminLayout() {
                         Back to Homepage
                     </button>
 
+<<<<<<< HEAD
                     <div className="admin-account" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
                             <div className="admin-account-avatar">{initial}</div>
@@ -94,6 +106,15 @@ function AdminLayout() {
                     >
                         <span>🚪</span> Log out
                     </button>
+=======
+                    <div className="admin-account">
+                        <div className="admin-account-avatar">AD</div>
+                        <div>
+                            <strong>Administrator</strong>
+                            <span>System Admin</span>
+                        </div>
+                    </div>
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
                 </div>
             </aside>
 
@@ -104,6 +125,7 @@ function AdminLayout() {
                         <p>Manage your CPMS platform</p>
                     </div>
 
+<<<<<<< HEAD
                     <div className="admin-topbar-right" style={{ display: "flex", alignItems: "center", gap: "15px" }}>
                         <div className="admin-topbar-user">
                             <div className="admin-account-avatar">{initial}</div>
@@ -129,6 +151,24 @@ function AdminLayout() {
                         >
                             Log out
                         </button>
+=======
+                    <div className="admin-topbar-right">
+                        <button
+                            className="admin-notification"
+                            aria-label="Notifications"
+                        >
+                            ♧
+                            <span />
+                        </button>
+
+                        <div className="admin-topbar-user">
+                            <div className="admin-account-avatar">AD</div>
+                            <div>
+                                <strong>Administrator</strong>
+                                <span>Admin</span>
+                            </div>
+                        </div>
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
                     </div>
                 </header>
 

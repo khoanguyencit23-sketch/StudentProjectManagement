@@ -1,14 +1,23 @@
+<<<<<<< HEAD
 import axios from "axios";
 
 const api = axios.create({
     baseURL: import.meta.env.VITE_API_BASE_URL || "",
 paramsSerializer:{
 indexes:null,},
+=======
+
+import axios from "axios";
+
+const api = axios.create({
+    baseURL: import.meta.env.VITE_API_BASE_URL,
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
     headers: {
         "Content-Type": "application/json",
     },
 });
 
+<<<<<<< HEAD
 // Tự động đính kèm JWT vào request cần xác thực
 api.interceptors.request.use(
     (config) => {
@@ -204,4 +213,6 @@ export const adminApi = {
     deleteUser: (id) => api.delete(`/api/v1/Admin/users/${id}`),
 };
 
+=======
+>>>>>>> afe8e1ea225358afa79b48ab017aa68fe5c97ce9
 export default api;
