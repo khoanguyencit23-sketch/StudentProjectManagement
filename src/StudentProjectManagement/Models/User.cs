@@ -17,6 +17,10 @@ public sealed class User : BaseEntity
     /// </summary>
     public string? PasswordHash { get; set; }
 
+    public int FailedLoginAttempts { get; set; }
+
+    public DateTimeOffset? LoginLockedUntil { get; set; }
+
     public EmailVerificationStatus EmailVerificationStatus { get; set; } =
         global::StudentProjectManagement.Models.EmailVerificationStatus.Verified;
 
