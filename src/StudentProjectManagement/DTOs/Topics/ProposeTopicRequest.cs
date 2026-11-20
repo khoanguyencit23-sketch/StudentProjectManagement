@@ -25,4 +25,6 @@ public sealed class ProposeTopicRequest
     [Required]
     [Url]
     public string ProposalUrl { get; set; } = string.Empty;
+
+    public List<Guid> CategoryIds { get; set; } = new();
 }
