@@ -290,6 +290,58 @@ public sealed class GradingBusinessRuleTests
     }
 
     [Fact]
+    public async Task CreateGradeAsync_ShouldRejectUnknownEvaluationCriteria()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db);
+        var service = new GradingService(db, MockUser(seed.SupervisorId, "Lecturer"));
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+            service.CreateGradeAsync(new CreateGradeRequest
+            {
+                TopicRegistrationId = seed.RegistrationId,
+                Details = new List<GradeDetailRequest>
+                {
+                    new() { CriteriaId = Guid.NewGuid(), Score = 5 }
+                }
+            }));
+
+        Assert.Empty(await db.Grades.ToListAsync());
+    }
+
+    [Fact]
+    public async Task CreateGradeAsync_ShouldCalculateWeightedScoreUsingServerCriteriaWeights()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db);
+        var firstCriteria = await db.EvaluationCriteria.SingleAsync(x => x.Id == seed.CriteriaId);
+        firstCriteria.Weight = 60;
+        var secondCriteria = new EvaluationCriteria
+        {
+            Name = "Documentation",
+            Description = "Report quality",
+            MaxScore = 20,
+            Weight = 40
+        };
+        db.EvaluationCriteria.Add(secondCriteria);
+        await db.SaveChangesAsync();
+
+        var service = new GradingService(db, MockUser(seed.SupervisorId, "Lecturer"));
+        var result = await service.CreateGradeAsync(new CreateGradeRequest
+        {
+            TopicRegistrationId = seed.RegistrationId,
+            Details = new List<GradeDetailRequest>
+            {
+                new() { CriteriaId = seed.CriteriaId, Score = 8 },
+                new() { CriteriaId = secondCriteria.Id, Score = 10 }
+            }
+        });
+
+        Assert.Equal(6.8, result.TotalScore);
+        Assert.Equal(2, result.Details.Count);
+    }
+
+    [Fact]
     public async Task CreateEvaluationCriteriaAsync_ShouldRejectInvalidMaxScoreOrWeight()
     {
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
