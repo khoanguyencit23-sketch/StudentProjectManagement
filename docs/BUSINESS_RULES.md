@@ -74,8 +74,8 @@ This document is the shared business-rule baseline for the six functional module
 | BR-GRADE-04 | A locked grade is final for that evaluator and cannot be edited or deleted through normal grading operations. | Enforced |
 | BR-GRADE-05 | A final grade is available only when locked Supervisor, Chairman, and Reviewer grades all exist; the Supervisor grade must belong to the topic's actual Supervisor. FinalScore is the arithmetic mean of the three scores rounded to two decimals. | Enforced on this branch |
 | BR-GRADE-06 | Dashboard/topic averages and student grade reports use locked, complete final grades only; incomplete evaluations are not counted as final grades. | Enforced on this branch |
-| BR-GRADE-07 | Students may view only their own result; supervisors, assigned committee members, and Admin may view results they are authorized to access. | Enforced for final-grade endpoint; verify all legacy grading endpoints in role tests |
-| BR-GRADE-08 | The final-score formula uses the detailed evaluation score produced by the grading service; criteria/weights remain server validated. | Partially enforced; add boundary tests for missing/invalid criteria and role-specific grade calculations |
+| BR-GRADE-07 | Students may view only their own completed final result; evaluator-level grade details are restricted to the topic supervisor, the evaluator, assigned council members, or Admin. | Enforced on this branch; controller and service authorization tests added |
+| BR-GRADE-08 | The final-score formula uses the detailed evaluation score produced by the grading service; criteria, weights, score bounds, and duplicate criteria IDs are validated server-side. | Enforced on this branch; boundary and weighted-calculation tests added |
 
 ## 6. Defense Schedule (DEFENSE)
 
