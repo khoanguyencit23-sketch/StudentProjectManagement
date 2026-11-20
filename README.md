@@ -1,515 +1,70 @@
-# Student Project Management — Base Project (CSW306)
+# Defense Schedule & Evaluation API
 
-Base solution cho hệ thống quản lý đồ án sinh viên, dùng ASP.NET Core Web API và Clean Architecture. Repository này cung cấp nền tảng kỹ thuật để 6 thành viên phát triển các module Đề tài, Tiến độ, Chấm điểm, Lịch bảo vệ và Thống kê.
+Module quản lý lịch bảo vệ, hội đồng và chấm điểm (theo `DefenseSchedule.pdf`, BR-DEF-01..09, BR-EVA-01..09).
 
-## 1. Technology stack
-
-- .NET 8 / C# 12
-- ASP.NET Core Web API
-- Entity Framework Core 8 + SQL Server
-- JWT Bearer Authentication + refresh-token rotation
-- BCrypt.Net-Next để hash mật khẩu
-- Swagger/OpenAPI
-
-> **Lưu ý vòng đời .NET:** .NET 8 và .NET 9 kết thúc hỗ trợ ngày 10/11/2026. Bản Base Project này target `net8.0` theo yêu cầu/khả năng tương thích của môn học. Nếu nhóm không bị ràng buộc bởi môi trường chấm bài, nên cân nhắc chuyển sang .NET 10 LTS trước khi triển khai lâu dài.
-
-## 2. Solution structure
-
-```text
-StudentProjectManagement/
-├── StudentProjectManagement.sln
-├── README.md
-├── .gitignore
-├── .editorconfig
-├── .env.example
-└── src/
-    ├── StudentProjectManagement.Domain/
-    │   ├── Common/
-    │   │   └── BaseEntity.cs
-    │   ├── Entities/
-    │   │   ├── User.cs
-    │   │   ├── Role.cs
-    │   │   └── UserRoleAssignment.cs
-    │   ├── Enums/
-    │   │   ├── UserRole.cs
-    │   │   └── ProjectStatus.cs
-    │   └── StudentProjectManagement.Domain.csproj
-    ├── StudentProjectManagement.Application/
-    │   ├── Common/
-    │   │   ├── ApiResponse.cs
-    │   │   └── Interfaces/ICurrentUserService.cs
-    │   ├── Auth/
-    │   │   ├── DTOs/
-    │   │   ├── Interfaces/
-    │   │   └── TokenResult.cs
-    │   └── StudentProjectManagement.Application.csproj
-    ├── StudentProjectManagement.Infrastructure/
-    │   ├── Identity/
-    │   │   ├── AuthService.cs
-    │   │   ├── CurrentUserService.cs
-    │   │   └── JwtTokenService.cs
-    │   ├── Options/JwtOptions.cs
-    │   ├── Persistence/
-    │   │   ├── ApplicationDbContext.cs
-    │   │   ├── DbSeeder.cs
-    │   │   └── Migrations/
-    │   ├── DependencyInjection.cs
-    │   └── StudentProjectManagement.Infrastructure.csproj
-    └── StudentProjectManagement.API/
-        ├── Controllers/
-        │   ├── BaseApiController.cs
-        │   └── AuthController.cs
-        ├── Middleware/GlobalExceptionMiddleware.cs
-        ├── Properties/launchSettings.json
-        ├── Program.cs
-        ├── appsettings.json
-        ├── appsettings.Development.json
-        ├── StudentProjectManagement.API.http
-        └── StudentProjectManagement.API.csproj
-```
-
-### 2.1 Dependency direction
-
-```text
-API ───────────────► Application
- │                       ▲
- │                       │
- ▼                       │
-Infrastructure ──────────┘
- │
- ▼
-Domain ◄──────────────── Application
-```
-
-Quy tắc phụ thuộc:
-
-1. `Domain` không tham chiếu project nào khác.
-2. `Application` chỉ tham chiếu `Domain`; khai báo DTO và interface/use-case contracts.
-3. `Infrastructure` tham chiếu `Application` và `Domain`; triển khai EF Core, SQL Server, JWT, hashing.
-4. `API` là composition root, kết nối dependency injection, HTTP pipeline và controllers.
-5. Controller không truy cập `ApplicationDbContext` trực tiếp. Controller gọi interface thuộc Application.
-
-## 3. Database model và quy ước nền tảng
-
-### 3.1 User, Role, UserRoles
-
-- `UserRole` là **enum** trong Domain, gồm `Admin`, `Lecturer`, `Student`.
-- `Role` là entity/table lưu danh mục vai trò.
-- `UserRoleAssignment` là entity bảng nối; DbSet có tên `UserRoles`.
-
-Việc phân biệt tên này tránh xung đột giữa enum `UserRole` và entity bảng nối. Bảng `UserRoles` dùng khóa chính ghép `(UserId, RoleId)`.
-
-### 3.2 BaseEntity và audit
-
-Các entity kế thừa `BaseEntity` có `Guid Id`, `CreatedAt`, `CreatedBy`, `UpdatedAt`, `UpdatedBy`, `IsDeleted`.
-
-`ApplicationDbContext` tự động cập nhật audit fields mỗi khi `SaveChanges`/`SaveChangesAsync` được gọi. Gọi `DbSet.Remove(entity)` sẽ chuyển thành soft delete (`IsDeleted = true`). Global query filter ẩn các bản ghi đã xóa khỏi truy vấn mặc định.
-
-`CreatedBy`/`UpdatedBy` là `Guid?` vì thao tác seed hoặc tác vụ hệ thống không nhất thiết có người dùng đăng nhập.
-
-## 4. Setup trên máy cá nhân
-
-### 4.1 Prerequisites
-
-Cài đặt:
-
-- .NET 8 SDK
-- Visual Studio 2022 (ASP.NET and web development workload) hoặc VS Code + C# Dev Kit
-- SQL Server LocalDB / SQL Server Express / SQL Server Developer
-- SQL Server Management Studio (tùy chọn)
-
-Kiểm tra SDK:
+## Chạy lần đầu
 
 ```bash
-dotnet --list-sdks
-dotnet --info
+cd DefenseScheduleManagement
+dotnet restore
+dotnet ef migrations add InitialCreate     # cần: dotnet tool install --global dotnet-ef --version 8.*
+dotnet run                                  # tự chạy migration + tạo tài khoản Admin
 ```
 
-### 4.2 Clone repository
+- Nếu đã có database `DefenseScheduleDb` cũ (tạo từ model trước), hãy xóa đi trước khi chạy: `dotnet ef database drop`.
+- Tài khoản Admin mặc định: `admin@eiu.edu.vn` / `Admin@123` (đổi trong `appsettings.json` → `SeedAdmin`).
+- Swagger: `http://localhost:5177/swagger` → bấm **Authorize**, dán token lấy từ `POST /api/auth/login`.
+
+## Chạy test
 
 ```bash
-git clone <repository-url>
-cd StudentProjectManagement
-git checkout dev
+cd ..
+dotnet test DefenseScheduleManagement.Tests
 ```
 
-### 4.3 Configure connection string và JWT secret
+Gồm 3 tầng (chi tiết từng test case trong `TEST_CASES.md`):
+- `Helpers/`: unit test hàm thuần.
+- `Controllers/`: unit test controller với EF InMemory.
+- `Integration/`: integration test qua `WebApplicationFactory` + `HttpClient`, có JWT thật. Không cần SQL Server.
 
-Mở `src/StudentProjectManagement.API/appsettings.json`, chỉnh `ConnectionStrings:DefaultConnection` theo SQL Server trên máy.
+## Endpoint
 
-Ví dụ SQL Server LocalDB:
+Giữ nguyên route gốc `api/[controller]`; riêng 6 endpoint chấm điểm theo đúng đường dẫn trong PDF.
 
-```text
-Server=(localdb)\MSSQLLocalDB;Database=StudentProjectManagementDb;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True
-```
-
-Ví dụ SQL Server Express:
-
-```text
-Server=localhost\SQLEXPRESS;Database=StudentProjectManagementDb;Trusted_Connection=True;TrustServerCertificate=True
-```
-
-Không commit mật khẩu database hoặc JWT secret thật. Nên dùng .NET User Secrets cho môi trường Development:
-
-```bash
-dotnet user-secrets init --project src/StudentProjectManagement.API
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "<your-connection-string>" --project src/StudentProjectManagement.API
-dotnet user-secrets set "Jwt:SecretKey" "<random-secret-at-least-32-utf8-bytes>" --project src/StudentProjectManagement.API
-```
-
-`appsettings.json` và `.env.example` chỉ chứa giá trị mẫu. **ASP.NET Core không tự động đọc file `.env`**. Nếu nhóm dùng `.env`, phải bổ sung thư viện dotenv và cấu hình nạp file có chủ đích; không được giả định rằng tạo `.env` là ứng dụng tự nhận biến.
-
-### 4.4 Restore packages và build
-
-```bash
-dotnet restore StudentProjectManagement.sln
-dotnet build StudentProjectManagement.sln
-```
-
-### 4.5 EF Core Migration
-
-Migration `InitialCreate` đã được đặt trong Infrastructure. Tạo database/cập nhật schema bằng .NET CLI:
-
-```bash
-dotnet tool install --global dotnet-ef --version 8.0.32
-
-dotnet ef database update \
-  --project src/StudentProjectManagement.Infrastructure \
-  --startup-project src/StudentProjectManagement.API \
-  --context ApplicationDbContext
-```
-
-Nếu dùng Visual Studio Package Manager Console:
-
-```powershell
-Add-Migration InitialCreate -Project StudentProjectManagement.Infrastructure -StartupProject StudentProjectManagement.API -OutputDir Persistence/Migrations
-Update-Database -Project StudentProjectManagement.Infrastructure -StartupProject StudentProjectManagement.API
-```
-
-> Nếu migration `InitialCreate` đã tồn tại trong source, không chạy `Add-Migration InitialCreate` lần nữa. Chỉ chạy `Update-Database`. Lệnh `Add-Migration` chỉ dành cho migration mới khi model thay đổi.
-
-Từ các lần thay đổi schema tiếp theo, ví dụ thêm cột Topic:
-
-```bash
-dotnet ef migrations add AddTopicModule \
-  --project src/StudentProjectManagement.Infrastructure \
-  --startup-project src/StudentProjectManagement.API \
-  --context ApplicationDbContext \
-  --output-dir Persistence/Migrations
-
-dotnet ef database update \
-  --project src/StudentProjectManagement.Infrastructure \
-  --startup-project src/StudentProjectManagement.API \
-  --context ApplicationDbContext
-```
-
-Cấu hình mẫu để `Database:ApplyMigrationsOnStartup=false`: nhóm chủ động chạy `Update-Database` trước khi khởi động API. Có thể bật `true` cho môi trường Development muốn tự áp dụng migration lúc chạy. Với production, nên chạy migration qua deployment pipeline thay vì cho mọi API instance tự migrate đồng thời.
-
-### 4.6 Run API
-
-```bash
-dotnet run --project src/StudentProjectManagement.API
-```
-
-Nếu máy chưa trust HTTPS development certificate, chạy `dotnet dev-certs https --trust`.
-
-Mở Swagger:
-
-```text
-https://localhost:7180/swagger
-```
-
-Lần khởi động đầu tiên:
-
-1. EF Core áp dụng migrations nếu `Database:ApplyMigrationsOnStartup=true`.
-2. Seeder tạo 3 role nếu chưa tồn tại.
-3. Trong môi trường `Development`, seeder tạo 6 tài khoản demo nếu chưa tồn tại.
-4. Trong môi trường khác Development, seeder **không** tạo tài khoản/mật khẩu demo.
-
-## 5. Development accounts
-
-Chỉ dùng để chạy local ở môi trường `Development`:
-
-| Role | Email | Password |
-|---|---|---|
-| Admin | `admin@spm.local` | `Admin@12345` |
-| Lecturer | `lecturer1@spm.local` | `Lecturer@12345` |
-| Lecturer | `lecturer2@spm.local` | `Lecturer@12345` |
-| Student | `student1@spm.local` | `Student@12345` |
-| Student | `student2@spm.local` | `Student@12345` |
-| Student | `student3@spm.local` | `Student@12345` |
-
-Mật khẩu được hash bằng BCrypt work factor 12 trước khi ghi DB. Không sử dụng tài khoản demo hoặc JWT secret mẫu trong môi trường thật.
-
-## 6. Authentication endpoints
-
-Base route: `/api/v1/auth`
-
-| Method | Endpoint | Authentication | Mô tả |
+| Method | Endpoint | Role | Luật |
 |---|---|---|---|
-| POST | `/login` | Không | Đăng nhập, nhận access + refresh token |
-| POST | `/register` | Không | Đăng ký tài khoản Student |
-| POST | `/refresh` | Không | Đổi refresh token lấy cặp token mới |
-| POST | `/logout` | Bearer | Thu hồi refresh token hiện tại |
+| POST | /api/Auth/register, /api/Auth/login | Public | (TẠM – phần của nhóm) |
+| POST | /api/Auth/users | Admin | Tạo Lecturer/Admin |
+| GET/POST/PUT/DELETE | /api/DefenseDay | GET: đã đăng nhập; ghi: Admin | BR-DEF-07, 08 |
+| GET/POST/PUT/DELETE | /api/DefenseCommittee | Admin | BR-DEF-02 |
+| GET/POST/PUT/DELETE | /api/CommitteeMember | Admin | BR-DEF-01, 03, 06 |
+| PATCH | /api/CommitteeMember/{id}/replace | Admin | BR-DEF-14: thay giảng viên vắng mặt (giữ vai trò) |
+| GET/POST/PUT/DELETE | /api/DefenseSchedule | Admin (GET {id}: người tham gia) | BR-DEF-03, 06, 08, 09, 10 (20 phút), 13 (lịch bù) |
+| GET | /api/DefenseSchedule/my | Lecturer, Student | BR-DEF-11: SV xem đề tài + GVHD (lịch, phòng, hội đồng khi đã công bố); BR-DEF-12: GV xem danh sách nhóm mình hướng dẫn (thành viên, ngày, giờ, phòng) và vai trò của mình trong hội đồng từng nhóm |
+| PATCH | /api/DefenseSchedule/{id}/publish, /unpublish | Admin | Công bố lịch |
+| GET/POST/PUT/DELETE | /api/DefenseScheduleStudent | Admin | BR-DEF-09; PUT chuyển SV vắng sang lịch bù (BR-DEF-13) |
+| GET | /api/defense-schedules/{id}/students/{studentId}/evaluation | Admin, Lecturer | BR-DEF-04, 05 |
+| POST | /api/defense-schedules/{id}/students/{studentId}/scores | Lecturer | BR-EVA-01, 02, 03 |
+| PUT | /api/defense-schedules/{id}/students/{studentId}/scores | Lecturer | BR-EVA-08 |
+| GET | /api/defense-schedules/{id}/results | Admin, Lecturer, Student | BR-EVA-04, 05, 06 |
+| GET | /api/defense-schedules/{id}/results/export | Admin, Lecturer | BR-EVA-07 |
+| PATCH | /api/admin/defense-schedules/{id}/results/lock | Admin | BR-EVA-09 |
 
-### 6.1 Login request
+## Quy trình nghiệp vụ
 
-```json
-{
-  "email": "admin@spm.local",
-  "password": "Admin@12345"
-}
-```
+1. Admin tạo hội đồng và thêm đủ 3 thành viên: Chairman, Reviewer, Supervisor.
+2. Admin tạo ngày bảo vệ: ngày + phòng (1 ngày dùng 1 phòng, nhưng có thể có nhiều hội đồng).
+3. Admin tạo lịch 20 phút cho từng nhóm (bỏ trống `endTime` thì tự tính) và chọn `committeeId` (hội đồng chấm nhóm đó). Supervisor của hội đồng phải là GVHD của nhóm (BR-DEF-03); nhiều nhóm cùng GVHD có thể dùng chung hội đồng. Một GV có thể là Supervisor nhóm này và Chairman/Reviewer nhóm khác, miễn không trùng giờ. Giờ các nhóm trong ngày không chồng nhau; `Location` tự lấy theo phòng của ngày.
+4. Admin xếp sinh viên đã được duyệt đề tài vào lịch.
+5. Admin công bố lịch → sinh viên / giảng viên xem bằng `/api/DefenseSchedule/my`. Sinh viên có đề tài Approved luôn thấy đề tài và GVHD; khi lịch đã công bố thì thấy thêm ngày, giờ, phòng và hội đồng chấm.
+6. Trong phiên bảo vệ, mỗi giảng viên nhập độc lập 1 điểm (thang 100) cho từng sinh viên, không theo tiêu chí; đủ 3 điểm → hệ thống tự tính điểm trung bình. Giảng viên được sửa điểm của mình trước khi khóa.
+7. Admin khóa kết quả → không ai sửa được nữa (không có phúc khảo); xuất phiếu CSV.
 
-### 6.2 Register request
+**Vắng mặt**
+- Sinh viên vắng: Admin tạo lịch bù cùng đề tài (`POST /api/DefenseSchedule`), rồi chuyển sinh viên sang (`PUT /api/DefenseScheduleStudent/{id}`), làm trước khi khóa kết quả.
+- Giảng viên vắng: `PATCH /api/CommitteeMember/{id}/replace` với `{ "lecturerId": ... }` khi giảng viên đó chưa nhập điểm.
 
-```json
-{
-  "fullName": "Nguyen Van A",
-  "email": "student@example.com",
-  "password": "Student@12345"
-}
-```
+## Ghi chú
 
-API register không nhận `Role` từ client. Tất cả tài khoản đăng ký công khai được gán `Student`. Admin chỉ cấp Lecturer/Admin thông qua quy trình quản trị riêng được phát triển sau.
-
-### 6.3 Standard response
-
-```json
-{
-  "success": true,
-  "code": "SUCCESS",
-  "message": "Login successful.",
-  "data": {
-    "userId": "00000000-0000-0000-0000-000000000000",
-    "fullName": "System Admin",
-    "email": "admin@spm.local",
-    "role": "Admin",
-    "accessToken": "<jwt-access-token>",
-    "accessTokenExpiresAt": "2026-11-04T13:00:00+00:00",
-    "refreshToken": "<opaque-refresh-token>",
-    "refreshTokenExpiresAt": "2026-11-11T12:45:00+00:00"
-  },
-  "error": null,
-  "timestamp": "2026-11-04T12:45:00+00:00"
-}
-```
-
-Giá trị ví dụ trong JSON chỉ minh họa shape. Token thật và timestamp được tạo khi request chạy.
-
-### 6.4 Swagger Bearer token
-
-1. Gọi `/api/v1/auth/login`.
-2. Copy giá trị `data.accessToken` trong response.
-3. Nhấn **Authorize** ở Swagger UI.
-4. Paste access token nguyên bản; không cần tự thêm tiền tố `Bearer`.
-5. Gọi endpoint có `[Authorize]`.
-
-## 7. Hướng dẫn Git dành cho 6 thành viên
-
-### 7.1 Branch strategy
-
-| Branch | Mục đích | Quy tắc |
-|---|---|---|
-| `main` | Phiên bản ổn định để demo/nộp bài | Chỉ merge qua Pull Request đã review |
-| `dev` | Nhánh tích hợp chung | Tập hợp module đã hoàn thành và kiểm tra |
-| `feature/<module-name>` | Công việc của từng thành viên | Tạo từ `dev`, chỉ chứa một module/nhóm thay đổi liên quan |
-
-Tên branch ví dụ:
-
-```text
-feature/topic-management
-feature/project-progress
-feature/project-grading
-feature/defense-schedule
-feature/dashboard-statistics
-feature/auth-improvements
-```
-
-### 7.2 Quy trình làm việc hằng ngày
-
-```bash
-# 1. Đồng bộ nhánh tích hợp
-git checkout dev
-git pull origin dev
-
-# 2. Tạo branch riêng
-git checkout -b feature/topic-management
-
-# 3. Sau khi code xong
-git add .
-git commit -m "feat(topic): add topic CRUD endpoints"
-
-# 4. Đẩy branch lên remote
-git push -u origin feature/topic-management
-```
-
-Sau đó tạo Pull Request `feature/topic-management` → `dev`. Tech Lead review, kiểm tra build, migration, response format và conflict trước khi merge. Khi đủ chức năng và ổn định, Tech Lead tạo PR `dev` → `main`.
-
-### 7.3 Commit convention
-
-```text
-feat(topic): add topic CRUD
-fix(auth): handle expired refresh token
-refactor(project): extract project service
-chore(database): add initial migration
-docs(readme): document local setup
-```
-
-### 7.4 Quy tắc tích hợp database
-
-- Thành viên tạo migration trên branch của module mình.
-- Tên migration mô tả thay đổi, ví dụ `AddTopicEntity`, `AddProjectMilestones`.
-- Commit đồng thời entity/configuration, migration và thay đổi liên quan.
-- Không sửa/xóa migration đã được merge lên `dev` nếu chưa trao đổi với Tech Lead.
-- Khi pull `dev`, chạy `dotnet ef database update` để đồng bộ schema local.
-- Không để hai thành viên cùng chỉnh sửa một migration hoặc `ApplicationDbContext` mà không phối hợp.
-
-## 8. Quy chuẩn tạo module mới
-
-Mỗi module nên tuân theo cách chia thư mục sau (ví dụ module Topic):
-
-```text
-Domain/
-└── Entities/Topic.cs
-
-Application/
-└── Topics/
-    ├── DTOs/
-    ├── Interfaces/ITopicService.cs
-    └── TopicServiceContracts.cs
-
-Infrastructure/
-├── Persistence/Configurations/TopicConfiguration.cs
-└── Topics/TopicService.cs
-
-API/
-└── Controllers/TopicController.cs
-```
-
-- Entity và business invariant đặt trong Domain.
-- DTO, service interface/use-case contract đặt trong Application.
-- EF Core query, persistence và implementation đặt trong Infrastructure.
-- Controller chỉ nhận request, gọi service và trả response.
-
-### 8.1 Mẫu `TopicController`
-
-Đoạn dưới là hợp đồng mẫu cho module Topic. `ITopicService`, `CreateTopicRequest` và `TopicDto` sẽ được thành viên module Topic tạo trong Application; không inject `ApplicationDbContext` vào controller.
-
-```csharp
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Mvc;
-using StudentProjectManagement.API.Controllers;
-using StudentProjectManagement.Application.Common.Interfaces;
-using StudentProjectManagement.Application.Topics.DTOs;
-using StudentProjectManagement.Application.Topics.Interfaces;
-
-namespace StudentProjectManagement.API.Controllers;
-
-[Authorize]
-public sealed class TopicController : BaseApiController
-{
-    private readonly ITopicService _topicService;
-
-    public TopicController(
-        ICurrentUserService currentUserService,
-        ITopicService topicService) : base(currentUserService)
-    {
-        _topicService = topicService;
-    }
-
-    [HttpPost]
-    public async Task<IActionResult> Create(
-        [FromBody] CreateTopicRequest request,
-        CancellationToken cancellationToken)
-    {
-        if (CurrentUser.UserId is not Guid userId)
-        {
-            return UnauthorizedResponse("User ID claim is missing or invalid.");
-        }
-
-        // Service chịu trách nhiệm kiểm tra nghiệp vụ và lưu DB.
-        var topic = await _topicService.CreateAsync(request, userId, cancellationToken);
-
-        return CreatedResponse(topic, "Topic created successfully.");
-    }
-}
-```
-
-Interface tương ứng trong Application có thể định nghĩa như sau:
-
-```csharp
-using StudentProjectManagement.Application.Topics.DTOs;
-
-namespace StudentProjectManagement.Application.Topics.Interfaces;
-
-public interface ITopicService
-{
-    Task<TopicDto> CreateAsync(
-        CreateTopicRequest request,
-        Guid createdBy,
-        CancellationToken cancellationToken = default);
-}
-```
-
-### 8.2 Checklist trước khi tạo Pull Request
-
-- [ ] Controller kế thừa `BaseApiController`.
-- [ ] Endpoint có `[Authorize]` nếu cần đăng nhập; dùng `[AllowAnonymous]` có chủ đích.
-- [ ] Lấy user hiện tại qua `CurrentUser.UserId`, không tự nhận `CreatedBy` từ request body.
-- [ ] Controller không gọi trực tiếp DbContext.
-- [ ] Thành công trả `OkResponse`, `CreatedResponse` hoặc response helper tương ứng.
-- [ ] Lỗi nghiệp vụ dùng exception phù hợp để GlobalExceptionMiddleware chuẩn hóa.
-- [ ] DTO request có validation attributes phù hợp.
-- [ ] Thêm migration nếu model/database thay đổi.
-- [ ] `dotnet build StudentProjectManagement.sln` chạy thành công.
-- [ ] Không commit connection string/mật khẩu/JWT secret thật.
-
-## 9. API response và error handling
-
-Tất cả response có cùng envelope:
-
-```json
-{
-  "success": false,
-  "code": "VALIDATION_ERROR",
-  "message": "One or more validation errors occurred.",
-  "data": null,
-  "error": {
-    "fieldName": ["Validation message"]
-  },
-  "timestamp": "2026-11-04T12:45:00+00:00"
-}
-```
-
-Middleware mapping mặc định:
-
-| Exception | HTTP | Code |
-|---|---:|---|
-| `ArgumentException` | 400 | `BAD_REQUEST` |
-| `UnauthorizedAccessException` | 401 | `UNAUTHORIZED` |
-| `KeyNotFoundException` | 404 | `NOT_FOUND` |
-| `InvalidOperationException` | 409 | `CONFLICT` |
-| Exception khác | 500 | `INTERNAL_SERVER_ERROR` |
-
-Không trả stack trace hoặc nội dung exception nội bộ cho client ở môi trường thật. Dùng `traceId` để tra log.
-
-## 10. Definition of Done — Base Project
-
-Base Project được xem là sẵn sàng để nhóm phát triển tiếp khi các mục sau đã được xác nhận trên máy của Tech Lead:
-
-- [ ] Restore và build solution thành công.
-- [ ] SQL Server kết nối được.
-- [ ] `InitialCreate` migration update database thành công.
-- [ ] Seeder tạo 3 roles và 6 demo accounts trong Development.
-- [ ] Login trả access token + refresh token.
-- [ ] Register tạo tài khoản Student, password được BCrypt hash.
-- [ ] Refresh token được rotate; token cũ không thể dùng lại.
-- [ ] Logout thu hồi refresh token.
-- [ ] Swagger hiển thị nút Authorize và gọi được endpoint bảo vệ.
-- [ ] Các response lỗi và response thành công theo `ApiResponse<T>`.
-- [ ] Thành viên khác clone nhánh `dev`, cấu hình local và chạy được project.
-
----
-
-**Tech Lead ownership:** Thành viên 1 quản lý `main`, `dev`, package versions, migration integration, API response contract, authentication contract và review các Pull Request trước khi merge.
+- `User`, `Topic`, `TopicRegistration`, `AuthController`, `TopicController`, `TopicRegistrationController` là bản TẠM — khi merge thì dùng bản của nhóm (giữ tên khóa `UserId`, `TopicId` hoặc sửa lại cho khớp).
+- BR-DEF-10 (thời lượng trình bày) bị thiếu nội dung trong PDF nên chưa cài đặt.

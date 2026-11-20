@@ -1,0 +1,86 @@
+@host = http://localhost:5177
+# Dán token lấy từ /api/Auth/login vào đây
+@adminToken = PASTE_ADMIN_TOKEN
+@lecturerToken = PASTE_LECTURER_TOKEN
+
+### 1. Đăng nhập Admin (tài khoản seed trong appsettings.json)
+POST {{host}}/api/Auth/login
+Content-Type: application/json
+
+{ "email": "admin@eiu.edu.vn", "password": "Admin@123" }
+
+### 2. Admin tạo giảng viên
+POST {{host}}/api/Auth/users
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "fullname": "GV Chu Tich", "email": "chairman@eiu.edu.vn", "password": "123456", "role": "Lecturer" }
+
+### 3. Tạo hội đồng
+POST {{host}}/api/DefenseCommittee
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "name": "Hoi dong 1", "description": "Hoi dong nhom AI" }
+
+### 4. Thêm thành viên hội đồng (Chairman / Reviewer / Supervisor)
+POST {{host}}/api/CommitteeMember
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "committeeId": 1, "lecturerId": 3, "role": "Chairman" }
+
+### 5. Tạo ngày bảo vệ (1 ngày = 1 phòng)
+POST {{host}}/api/DefenseDay
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "defenseDate": "2026-12-15", "room": "A.101" }
+
+### 6. Tạo lịch bảo vệ cho 1 nhóm, chọn hội đồng chấm nhóm đó
+POST {{host}}/api/DefenseSchedule
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "topicId": 1, "defenseDayId": 1, "committeeId": 1, "startTime": "2026-12-15T08:00:00", "endTime": "2026-12-15T09:00:00" }
+
+### 7. Xếp sinh viên vào lịch
+POST {{host}}/api/DefenseScheduleStudent
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "scheduleId": 1, "studentId": 10 }
+
+### 8. Công bố lịch
+PATCH {{host}}/api/DefenseSchedule/1/publish
+Authorization: Bearer {{adminToken}}
+
+### 9. Giảng viên xem thông tin chấm điểm
+GET {{host}}/api/defense-schedules/1/students/10/evaluation
+Authorization: Bearer {{lecturerToken}}
+
+### 10. Giảng viên nhập điểm
+POST {{host}}/api/defense-schedules/1/students/10/scores
+Authorization: Bearer {{lecturerToken}}
+Content-Type: application/json
+
+{ "score": 85, "comment": "Trình bày tốt" }
+
+### 11. Giảng viên sửa điểm của mình
+PUT {{host}}/api/defense-schedules/1/students/10/scores
+Authorization: Bearer {{lecturerToken}}
+Content-Type: application/json
+
+{ "score": 90, "comment": "Sửa điểm" }
+
+### 12. Xem kết quả tổng hợp
+GET {{host}}/api/defense-schedules/1/results
+Authorization: Bearer {{adminToken}}
+
+### 13. Xuất phiếu kết quả (CSV)
+GET {{host}}/api/defense-schedules/1/results/export
+Authorization: Bearer {{adminToken}}
+
+### 14. Admin khóa kết quả
+PATCH {{host}}/api/admin/defense-schedules/1/results/lock
+Authorization: Bearer {{adminToken}}
