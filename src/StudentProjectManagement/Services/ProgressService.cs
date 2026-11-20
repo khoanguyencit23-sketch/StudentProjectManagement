@@ -64,25 +64,38 @@ public sealed class ProgressService : IProgressService
     public async Task<TaskDto> UpdateProgressAsync(Guid taskId, UpdateTaskProgressRequest request, CancellationToken ct)
     {
         var task = await LoadTask(taskId, ct); EnsureAssigned(task);
-        if (!Enum.IsDefined(request.Status) || request.Status == ProgressTaskStatus.Completed || request.Status == ProgressTaskStatus.SubmittedForReview || request.Status == ProgressTaskStatus.Overdue)
-            throw new ArgumentException("Members may update to ToDo, InProgress, RevisionRequired or Blocked; completion requires supervisor review.");
+        if (!Enum.IsDefined(request.Status) ||
+            request.Status is ProgressTaskStatus.SubmittedForReview or ProgressTaskStatus.Overdue or ProgressTaskStatus.Uncomplete)
+            throw new ArgumentException("Members may update to ToDo, InProgress, Completed, RevisionRequired or Blocked.");
+        if (task.Status == ProgressTaskStatus.Completed)
+            throw new InvalidOperationException("A completed task is read-only. Only a Supervisor or Admin may mark it Uncomplete.");
         if (task.Status == ProgressTaskStatus.Blocked && request.Status != ProgressTaskStatus.Blocked)
             throw new InvalidOperationException("A blocked task can only be reopened by its Supervisor or an administrator.");
         if (request.CompletionPercent is < 0 or > 100)
             throw new ArgumentException("CompletionPercent must be between 0 and 100.");
+        if (request.Status == ProgressTaskStatus.Completed && request.CompletionPercent != 100)
+            throw new InvalidOperationException("A task can be marked Completed only when progress is exactly 100%.");
         if (string.IsNullOrWhiteSpace(request.RowVersion))
             throw new ArgumentException("RowVersion is required for progress updates.");
         if (request.Status == ProgressTaskStatus.Blocked && string.IsNullOrWhiteSpace(request.BlockedReason))
             throw new ArgumentException("A reason is required when blocking a task.");
-        var old = $"{task.Status}|{task.CompletionPercent}|{task.Result}|{task.EvidenceUrl}";
+        var old = $"{task.Status}|{task.CompletionPercent}|{task.Result}|{task.EvidenceUrl}|{task.BlockedReason}|{task.UncompleteReason}";
         byte[] expectedVersion;
         try { expectedVersion = Convert.FromBase64String(request.RowVersion); }
         catch (FormatException) { throw new ArgumentException("RowVersion must be a valid Base64 value."); }
         db.Entry(task).Property(x => x.RowVersion).OriginalValue = expectedVersion;
-        task.Status = request.Status; task.CompletionPercent = request.CompletionPercent;
-        task.Result = request.Result?.Trim(); task.EvidenceUrl = request.EvidenceUrl?.Trim(); task.BlockedReason = request.BlockedReason?.Trim();
-        AddHistory(task.Id, "ProgressUpdated", old, $"{task.Status}|{task.CompletionPercent}|{task.Result}|{task.EvidenceUrl}");
-        await SaveWithConcurrency(ct); await RecalculateMilestone(task.MilestoneId, ct); return Map(task);
+        task.Status = request.Status;
+        task.CompletionPercent = request.CompletionPercent;
+        task.Result = request.Result?.Trim();
+        task.EvidenceUrl = request.EvidenceUrl?.Trim();
+        task.BlockedReason = request.Status == ProgressTaskStatus.Blocked ? request.BlockedReason?.Trim() : null;
+        if (request.Status == ProgressTaskStatus.Completed)
+            task.UncompleteReason = null; // Current Uncomplete count decreases; historical rows remain.
+        AddHistory(task.Id, request.Status == ProgressTaskStatus.Completed ? "TaskCompletedByAssignee" : "ProgressUpdated",
+            old, $"{task.Status}|{task.CompletionPercent}|{task.Result}|{task.EvidenceUrl}|{task.BlockedReason}|{task.UncompleteReason}");
+        await SaveWithConcurrency(ct);
+        await RecalculateMilestone(task.MilestoneId, ct);
+        return Map(task);
     }
 
     public async Task<TaskDto> UnblockTaskAsync(Guid taskId, CancellationToken ct)
@@ -96,6 +109,34 @@ public sealed class ProgressService : IProgressService
         task.Status = ProgressTaskStatus.InProgress;
         task.BlockedReason = null;
         AddHistory(task.Id, "TaskUnblocked", previous, task.Status.ToString());
+        await SaveWithConcurrency(ct);
+        await RecalculateMilestone(task.MilestoneId, ct);
+        return Map(task);
+    }
+
+    public async Task<TaskDto> MarkTaskUncompleteAsync(
+        Guid taskId,
+        MarkTaskUncompleteRequest request,
+        CancellationToken ct)
+    {
+        var task = await LoadTask(taskId, ct);
+        EnsureSupervisor(task.Milestone!.Topic!);
+
+        var reason = request.Reason?.Trim();
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new ArgumentException("A reason is required when marking a task Uncomplete.");
+        if (reason.Length > 1000)
+            throw new ArgumentException("Uncomplete reason cannot exceed 1000 characters.");
+        if (task.Status == ProgressTaskStatus.Uncomplete)
+            throw new InvalidOperationException("This task is already Uncomplete.");
+        if (task.Status == ProgressTaskStatus.Blocked)
+            throw new InvalidOperationException("A Blocked task must be reopened before it can be marked Uncomplete.");
+
+        var previous = $"{task.Status}|{task.CompletionPercent}|{task.UncompleteReason}";
+        task.Status = ProgressTaskStatus.Uncomplete;
+        task.UncompleteReason = reason;
+        AddHistory(task.Id, "TaskMarkedUncomplete", previous,
+            $"{task.Status}|{task.CompletionPercent}|{task.UncompleteReason}");
         await SaveWithConcurrency(ct);
         await RecalculateMilestone(task.MilestoneId, ct);
         return Map(task);
@@ -135,11 +176,14 @@ public sealed class ProgressService : IProgressService
             CompletionPercent = CalculateWeightedProgress(m.Tasks)
         }).ToList();
 
-        // Aggregate metrics use every task; task-level details remain role-filtered.
+        // Weighted progress and the completion score are intentionally independent metrics.
         var allProjectTasks = milestones.SelectMany(m => m.Tasks).ToList();
+        var uncompleteTaskCount = allProjectTasks.Count(x => x.Status == ProgressTaskStatus.Uncomplete);
         return new ProjectProgressDto {
             TopicId = topicId,
             TopicTitle = topic.Title,
+            UncompleteTaskCount = uncompleteTaskCount,
+            GroupCompletionScore = Math.Max(0m, 100m - uncompleteTaskCount),
             TotalTasks = allProjectTasks.Count,
             CompletedTasks = allProjectTasks.Count(x => x.Status == ProgressTaskStatus.Completed),
             OverdueTasks = allProjectTasks.Count(x => x.Deadline <= clock.GetUtcNow() && x.Status != ProgressTaskStatus.Completed),
@@ -212,6 +256,6 @@ public sealed class ProgressService : IProgressService
     private void AddHistory(Guid taskId, string action, string? oldValue, string? newValue) => db.ProgressHistories.Add(new ProgressHistory { TaskId=taskId, ActorId=UserId, Action=action, PreviousValue=oldValue, NewValue=newValue });
     private async Task SaveWithConcurrency(CancellationToken ct) { try { await db.SaveChangesAsync(ct); } catch (DbUpdateConcurrencyException) { throw new InvalidOperationException("This task was changed by another user. Reload the task and retry your update."); } }
     private async Task RecalculateMilestone(Guid milestoneId, CancellationToken ct) { var m = await db.Milestones.Include(x => x.Tasks).FirstAsync(x => x.Id == milestoneId, ct); m.Status = m.Tasks.Count > 0 && m.Tasks.All(x => x.Status == ProgressTaskStatus.Completed) ? MilestoneProgressStatus.Completed : m.Tasks.Any(x => x.Status != ProgressTaskStatus.ToDo) ? MilestoneProgressStatus.InProgress : MilestoneProgressStatus.Planned; await db.SaveChangesAsync(ct); }
-    private TaskDto Map(ProjectTask t) => new() { Id=t.Id, MilestoneId=t.MilestoneId, Title=t.Title, Description=t.Description, Deadline=t.Deadline, Weight=t.Weight, Status=t.Deadline <= clock.GetUtcNow() && t.Status != ProgressTaskStatus.Completed ? ProgressTaskStatus.Overdue : t.Status, IsOverdue=t.Deadline <= clock.GetUtcNow() && t.Status != ProgressTaskStatus.Completed, CompletionPercent=t.CompletionPercent, Result=t.Result, EvidenceUrl=t.EvidenceUrl, BlockedReason=t.BlockedReason, RowVersion=Convert.ToBase64String(t.RowVersion), Assignees=t.Assignees.Select(a => new TaskAssigneeDto { StudentId=a.StudentId, StudentName=a.Student?.FullName ?? string.Empty, IsMainAssignee=a.IsMainAssignee }).ToList() };
+    private TaskDto Map(ProjectTask t) => new() { Id=t.Id, MilestoneId=t.MilestoneId, Title=t.Title, Description=t.Description, Deadline=t.Deadline, Weight=t.Weight, Status=t.Status, IsOverdue=t.Deadline <= clock.GetUtcNow() && t.Status != ProgressTaskStatus.Completed, CompletionPercent=t.CompletionPercent, Result=t.Result, EvidenceUrl=t.EvidenceUrl, BlockedReason=t.BlockedReason, UncompleteReason=t.UncompleteReason, RowVersion=Convert.ToBase64String(t.RowVersion), Assignees=t.Assignees.Select(a => new TaskAssigneeDto { StudentId=a.StudentId, StudentName=a.Student?.FullName ?? string.Empty, IsMainAssignee=a.IsMainAssignee }).ToList() };
     private static TaskFeedbackDto Map(TaskFeedback f) => new() { Id=f.Id, TaskId=f.TaskId, AuthorId=f.AuthorId, Content=f.Content, CreatedAt=f.CreatedAt };
 }
