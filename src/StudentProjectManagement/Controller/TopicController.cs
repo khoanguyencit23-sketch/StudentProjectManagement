@@ -36,7 +36,7 @@ public sealed class TopicController : BaseApiController
     }
 
     [HttpPost]
-    [Authorize(Roles = "Lecturer,Admin")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Create(
         [FromBody] CreateTopicRequest request,
         CancellationToken cancellationToken)
@@ -48,7 +48,7 @@ public sealed class TopicController : BaseApiController
     }
 
     [HttpPut("{id:guid}")]
-    [Authorize(Roles = "Lecturer,Admin")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Update(
         Guid id,
         [FromBody] UpdateTopicRequest request,
@@ -60,7 +60,7 @@ public sealed class TopicController : BaseApiController
     }
 
     [HttpDelete("{id:guid}")]
-    [Authorize(Roles = "Lecturer,Admin")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Delete(
         Guid id,
         CancellationToken cancellationToken)
