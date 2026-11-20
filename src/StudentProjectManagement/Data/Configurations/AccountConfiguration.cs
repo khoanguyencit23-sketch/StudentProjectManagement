@@ -15,6 +15,7 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(x => x.Email).HasMaxLength(256).IsRequired();
         builder.Property(x => x.NormalizedEmail).HasMaxLength(256).IsRequired();
         builder.Property(x => x.PasswordHash).HasMaxLength(500).IsRequired(false);
+        builder.Property(x => x.PasswordLoginFailedAttempts).HasDefaultValue(0);
 
         builder.Property(x => x.EmailVerificationStatus)
             .HasConversion<string>().HasMaxLength(30)
@@ -94,6 +95,7 @@ public sealed class OneTimePasswordConfiguration : IEntityTypeConfiguration<OneT
         builder.Property(x => x.NormalizedEmail).HasMaxLength(256).IsRequired();
         builder.Property(x => x.Purpose).HasConversion<string>().HasMaxLength(50).IsRequired();
         builder.Property(x => x.CodeHash).HasMaxLength(256).IsRequired();
+        builder.Property(x => x.LockedUntil);
         builder.Property(x => x.FailedAttempts).HasDefaultValue(0);
         builder.Property(x => x.MaxAttempts).HasDefaultValue(5);
         builder.HasIndex(x => new { x.NormalizedEmail, x.Purpose });
