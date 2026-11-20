@@ -1,0 +1,444 @@
+
+.about-page {
+    background: #ffffff;
+    color: #0f172a;
+}
+
+/* Hero */
+.about-hero {
+    padding: 90px 7%;
+    color: white;
+    background: linear-gradient(120deg, #0f2b55, #1e5ba8);
+}
+
+.about-hero-content {
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+.about-eyebrow,
+.about-intro-content > span,
+.about-mission-content > span,
+.about-section-heading > span,
+.about-benefits-content > span {
+    color: #60a5fa;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 1.8px;
+}
+
+.about-hero h1 {
+    max-width: 800px;
+    margin: 20px 0;
+    font-size: 46px;
+    line-height: 1.25;
+}
+
+.about-hero h1 span {
+    display: block;
+    color: #93c5fd;
+}
+
+.about-hero-content > p {
+    max-width: 680px;
+    color: #dbeafe;
+    font-size: 16px;
+    line-height: 1.8;
+}
+
+.about-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-top: 30px;
+}
+
+.about-primary-btn,
+.about-secondary-btn,
+.about-cta-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    padding: 13px 21px;
+    border-radius: 8px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: 0.2s;
+}
+
+.about-primary-btn {
+    color: #1d4ed8;
+    background: white;
+}
+
+.about-primary-btn:hover {
+    background: #dbeafe;
+}
+
+.about-secondary-btn {
+    color: white;
+    border: 1px solid #bfdbfe;
+}
+
+.about-secondary-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+/* Introduction */
+.about-introduction {
+    display: grid;
+    grid-template-columns: 150px 1fr;
+    align-items: start;
+    gap: 35px;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 85px 25px;
+}
+
+.about-intro-icon {
+    display: grid;
+    place-items: center;
+    width: 120px;
+    height: 120px;
+    color: #2563eb;
+    background: #eff6ff;
+    border-radius: 20px;
+}
+
+.about-intro-content > span {
+    color: #2563eb;
+}
+
+.about-intro-content h2,
+.about-mission-content h2,
+.about-section-heading h2,
+.about-benefits-content h2 {
+    margin: 12px 0 18px;
+    font-size: 30px;
+}
+
+.about-intro-content p,
+.about-mission-content p {
+    margin-bottom: 15px;
+    color: #64748b;
+    line-height: 1.9;
+}
+
+/* Mission */
+.about-mission {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 40px;
+    padding: 65px 10%;
+    background: #f1f5f9;
+}
+
+.about-mission-content {
+    max-width: 750px;
+}
+
+.about-mission-content > span {
+    color: #2563eb;
+}
+
+.about-mission-content p {
+    margin-bottom: 0;
+}
+
+.about-mission-icon {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 140px;
+    height: 140px;
+    color: #2563eb;
+    background: white;
+    border-radius: 50%;
+}
+
+/* Section headings */
+.about-section-heading {
+    max-width: 700px;
+    margin: 0 auto 40px;
+    text-align: center;
+}
+
+.about-section-heading > span {
+    color: #2563eb;
+}
+
+.about-section-heading h2 {
+    margin-bottom: 12px;
+}
+
+.about-section-heading p {
+    color: #64748b;
+    line-height: 1.7;
+}
+
+/* Features */
+.about-features {
+    padding: 85px 7%;
+}
+
+.about-features-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 20px;
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+.about-feature-card {
+    padding: 27px 23px;
+    background: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    transition: 0.2s;
+}
+
+.about-feature-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 25px rgba(15, 23, 42, 0.07);
+}
+
+.about-feature-icon {
+    display: grid;
+    place-items: center;
+    width: 55px;
+    height: 55px;
+    margin-bottom: 20px;
+    color: #2563eb;
+    background: #eff6ff;
+    border-radius: 12px;
+}
+
+.about-feature-card h3 {
+    margin-bottom: 12px;
+    font-size: 17px;
+}
+
+.about-feature-card p {
+    color: #64748b;
+    font-size: 13px;
+    line-height: 1.8;
+}
+
+/* Workflow */
+.about-workflow {
+    padding: 85px 7%;
+    background: #f8fafc;
+}
+
+.about-workflow-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 20px;
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+.about-step-card {
+    position: relative;
+    padding: 25px;
+    background: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+}
+
+.about-step-number {
+    margin-bottom: 20px;
+    color: #2563eb;
+    font-size: 30px;
+    font-weight: 800;
+}
+
+.about-step-card h3 {
+    margin-bottom: 12px;
+    font-size: 17px;
+}
+
+.about-step-card p {
+    color: #64748b;
+    font-size: 13px;
+    line-height: 1.8;
+}
+
+.about-step-arrow {
+    position: absolute;
+    top: 32px;
+    right: -19px;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    color: #2563eb;
+    background: #eff6ff;
+    border-radius: 50%;
+}
+
+/* Benefits */
+.about-benefits {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    align-items: center;
+    gap: 60px;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 85px 25px;
+}
+
+.about-benefits-content > span {
+    color: #2563eb;
+}
+
+.about-benefit-list {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    margin-top: 25px;
+}
+
+.about-benefit-list div {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    color: #475569;
+    line-height: 1.6;
+}
+
+.about-benefit-list svg {
+    flex-shrink: 0;
+    color: #2563eb;
+}
+
+.about-benefits-visual {
+    padding: 40px;
+    color: white;
+    background: linear-gradient(145deg, #1e40af, #0f2b55);
+    border-radius: 15px;
+    text-align: center;
+}
+
+.about-benefit-visual-icon {
+    display: grid;
+    place-items: center;
+    width: 110px;
+    height: 110px;
+    margin: 0 auto 25px;
+    color: #bfdbfe;
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 50%;
+}
+
+.about-benefits-visual h3 {
+    margin-bottom: 12px;
+    font-size: 22px;
+}
+
+.about-benefits-visual p {
+    color: #dbeafe;
+    font-size: 14px;
+    line-height: 1.8;
+}
+
+/* CTA */
+.about-cta {
+    padding: 70px 25px;
+    color: white;
+    background: #0f2b55;
+    text-align: center;
+}
+
+.about-cta h2 {
+    margin-bottom: 15px;
+    font-size: 30px;
+}
+
+.about-cta p {
+    margin-bottom: 25px;
+    color: #dbeafe;
+    line-height: 1.7;
+}
+
+.about-cta-btn {
+    color: #1d4ed8;
+    background: white;
+}
+
+.about-cta-btn:hover {
+    background: #dbeafe;
+}
+
+/* Responsive */
+@media (max-width: 900px) {
+    .about-features-grid,
+    .about-workflow-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .about-benefits {
+        grid-template-columns: 1fr;
+        gap: 35px;
+    }
+
+    .about-step-arrow {
+        display: none;
+    }
+}
+
+@media (max-width: 600px) {
+    .about-hero {
+        padding: 65px 6%;
+    }
+
+    .about-hero h1 {
+        font-size: 34px;
+    }
+
+    .about-introduction {
+        grid-template-columns: 1fr;
+        padding: 60px 6%;
+    }
+
+    .about-intro-icon {
+        width: 90px;
+        height: 90px;
+    }
+
+    .about-mission {
+        align-items: flex-start;
+        flex-direction: column;
+        padding: 55px 6%;
+    }
+
+    .about-mission-icon {
+        width: 100px;
+        height: 100px;
+    }
+
+    .about-features,
+    .about-workflow {
+        padding: 60px 6%;
+    }
+
+    .about-features-grid,
+    .about-workflow-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .about-benefits {
+        padding: 60px 6%;
+    }
+
+    .about-benefits-visual {
+        padding: 30px 20px;
+    }
+
+    .about-cta h2 {
+        font-size: 25px;
+    }
+}
