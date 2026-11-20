@@ -25,6 +25,9 @@ public sealed class UpdateTopicRequest
 
     public TopicStatus? Status { get; set; }
 
+    /// <summary>Optional replacement Supervisor selected by Admin.</summary>
+    public Guid? SupervisorId { get; set; }
+
     /// <summary>Null keeps the current categories; an empty list removes all links.</summary>
     public List<Guid>? CategoryIds { get; set; }
 }
