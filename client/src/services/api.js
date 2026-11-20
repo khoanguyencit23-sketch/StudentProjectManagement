@@ -104,6 +104,7 @@ export const topicApi = {
     getTopics: (params) => api.get("/api/v1/Topic", { params }),
     getTopicById: (id) => api.get(`/api/v1/Topic/${id}`),
     getCategories: () => api.get("/api/v1/Topic/categories"),
+    updateCategoryStatus: (id, isActive) => api.patch(`/api/v1/Topic/categories/${id}/status`, { isActive }),
     createTopic: (data) => api.post("/api/v1/Topic", data),
     updateTopic: (id, data) => api.put(`/api/v1/Topic/${id}`, data),
     deleteTopic: (id) => api.delete(`/api/v1/Topic/${id}`),
