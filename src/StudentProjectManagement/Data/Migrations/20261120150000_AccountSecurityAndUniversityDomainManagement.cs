@@ -8,7 +8,7 @@ namespace StudentProjectManagement.Data.Migrations;
 
 [DbContext(typeof(ApplicationDbContext))]
 [Migration("20261120150000_AccountSecurityAndUniversityDomainManagement")]
-public sealed class AccountSecurityAndUniversityDomainManagement : Migration
+public sealed partial class AccountSecurityAndUniversityDomainManagement : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {
