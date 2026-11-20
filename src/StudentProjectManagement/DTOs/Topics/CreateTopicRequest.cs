@@ -19,6 +19,9 @@ public sealed class CreateTopicRequest
     [MaxLength(100, ErrorMessage = "Domain must not exceed 100 characters.")]
     public string Domain { get; set; } = string.Empty;
 
+    [Required]
+    public Guid SupervisorId { get; set; }
+
     [Range(1, 100, ErrorMessage = "MaxSlots must be between 1 and 100.")]
     public int MaxSlots { get; set; } = 1;
 
