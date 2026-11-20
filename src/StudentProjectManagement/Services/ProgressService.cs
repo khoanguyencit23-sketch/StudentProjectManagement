@@ -62,6 +62,8 @@ public sealed class ProgressService : IProgressService
     public async Task<TaskDto> UpdateProgressAsync(Guid taskId, UpdateTaskProgressRequest request, CancellationToken ct)
     {
         var task = await LoadTask(taskId, ct); EnsureAssigned(task);
+        if (task.Status == ProgressTaskStatus.Blocked && request.Status != ProgressTaskStatus.Blocked)
+            throw new UnauthorizedAccessException("Only the assigned supervisor can reopen a blocked task.");
         if (!Enum.IsDefined(request.Status) || request.Status == ProgressTaskStatus.Completed || request.Status == ProgressTaskStatus.SubmittedForReview || request.Status == ProgressTaskStatus.Overdue)
             throw new ArgumentException("Members may update to ToDo, InProgress, RevisionRequired or Blocked; completion requires supervisor review.");
         if (request.CompletionPercent is < 0 or > 100)
@@ -81,6 +83,22 @@ public sealed class ProgressService : IProgressService
         await SaveWithConcurrency(ct); await RecalculateMilestone(task.MilestoneId, ct); return Map(task);
     }
 
+    public async Task<TaskDto> UnblockTaskAsync(Guid taskId, CancellationToken ct)
+    {
+        var task = await LoadTask(taskId, ct);
+        if (task.Milestone?.Topic is null || task.Milestone.Topic.SupervisorId != UserId)
+            throw new UnauthorizedAccessException("Only the assigned supervisor can reopen a blocked task.");
+        if (task.Status != ProgressTaskStatus.Blocked)
+            throw new InvalidOperationException("Only a Blocked task can be reopened.");
+
+        var previous = $"{task.Status}|{task.BlockedReason}";
+        task.Status = ProgressTaskStatus.InProgress;
+        task.BlockedReason = null;
+        AddHistory(task.Id, "TaskUnblocked", previous, task.Status.ToString());
+        await SaveWithConcurrency(ct);
+        await RecalculateMilestone(task.MilestoneId, ct);
+        return Map(task);
+    }
     public async Task<TaskDto> SubmitForReviewAsync(Guid taskId, CancellationToken ct)
     {
         var task = await LoadTask(taskId, ct); EnsureAssigned(task);
@@ -166,6 +184,6 @@ public sealed class ProgressService : IProgressService
     private void AddHistory(Guid taskId, string action, string? oldValue, string? newValue) => db.ProgressHistories.Add(new ProgressHistory { TaskId=taskId, ActorId=UserId, Action=action, PreviousValue=oldValue, NewValue=newValue });
     private async Task SaveWithConcurrency(CancellationToken ct) { try { await db.SaveChangesAsync(ct); } catch (DbUpdateConcurrencyException) { throw new InvalidOperationException("This task was changed by another user. Reload the task and retry your update."); } }
     private async Task RecalculateMilestone(Guid milestoneId, CancellationToken ct) { var m = await db.Milestones.Include(x => x.Tasks).FirstAsync(x => x.Id == milestoneId, ct); m.Status = m.Tasks.Count > 0 && m.Tasks.All(x => x.Status == ProgressTaskStatus.Completed) ? MilestoneProgressStatus.Completed : m.Tasks.Any(x => x.Status != ProgressTaskStatus.ToDo) ? MilestoneProgressStatus.InProgress : MilestoneProgressStatus.Planned; await db.SaveChangesAsync(ct); }
-    private TaskDto Map(ProjectTask t) => new() { Id=t.Id, MilestoneId=t.MilestoneId, Title=t.Title, Description=t.Description, Deadline=t.Deadline, Status=t.Deadline <= clock.GetUtcNow() && t.Status != ProgressTaskStatus.Completed ? ProgressTaskStatus.Overdue : t.Status, IsOverdue=t.Deadline <= clock.GetUtcNow() && t.Status != ProgressTaskStatus.Completed, CompletionPercent=t.CompletionPercent, Result=t.Result, EvidenceUrl=t.EvidenceUrl, RowVersion=Convert.ToBase64String(t.RowVersion), Assignees=t.Assignees.Select(a => new TaskAssigneeDto { StudentId=a.StudentId, StudentName=a.Student?.FullName ?? string.Empty, IsMainAssignee=a.IsMainAssignee }).ToList() };
+    private TaskDto Map(ProjectTask t) => new() { Id=t.Id, MilestoneId=t.MilestoneId, Title=t.Title, Description=t.Description, Deadline=t.Deadline, Status=t.Deadline <= clock.GetUtcNow() && t.Status != ProgressTaskStatus.Completed ? ProgressTaskStatus.Overdue : t.Status, IsOverdue=t.Deadline <= clock.GetUtcNow() && t.Status != ProgressTaskStatus.Completed, CompletionPercent=t.CompletionPercent, Result=t.Result, EvidenceUrl=t.EvidenceUrl, BlockedReason=t.BlockedReason, RowVersion=Convert.ToBase64String(t.RowVersion), Assignees=t.Assignees.Select(a => new TaskAssigneeDto { StudentId=a.StudentId, StudentName=a.Student?.FullName ?? string.Empty, IsMainAssignee=a.IsMainAssignee }).ToList() };
     private static TaskFeedbackDto Map(TaskFeedback f) => new() { Id=f.Id, TaskId=f.TaskId, AuthorId=f.AuthorId, Content=f.Content, CreatedAt=f.CreatedAt };
 }
