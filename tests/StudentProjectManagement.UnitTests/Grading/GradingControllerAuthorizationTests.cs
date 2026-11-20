@@ -20,6 +20,7 @@ public sealed class GradingControllerAuthorizationTests
     [InlineData(nameof(GradingController.UpdateCriteria))]
     [InlineData(nameof(GradingController.DeleteCriteria))]
     [InlineData(nameof(GradingController.GetGradesByTopic))]
+    [InlineData(nameof(GradingController.GetGradeByRegistration))]
     [InlineData(nameof(GradingController.CreateGrade))]
     [InlineData(nameof(GradingController.UpdateGrade))]
     [InlineData(nameof(GradingController.DeleteGrade))]
@@ -42,7 +43,6 @@ public sealed class GradingControllerAuthorizationTests
 
     [Theory]
     [InlineData(nameof(GradingController.GetCriteria))]
-    [InlineData(nameof(GradingController.GetGradeByRegistration))]
     [InlineData(nameof(GradingController.GetFinalGradeByRegistration))]
     public void ReadActions_ShouldInheritApprovedAccountPolicy(string actionName)
     {
