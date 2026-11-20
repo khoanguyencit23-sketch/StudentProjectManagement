@@ -696,6 +696,12 @@ namespace StudentProjectManagement.Data.Migrations
 
             modelBuilder.Entity("StudentProjectManagement.Models.Grade", b =>
                 {
+                    b.HasOne("StudentProjectManagement.Models.User", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("StudentProjectManagement.Models.User", "Grader")
                         .WithMany()
                         .HasForeignKey("GradedBy")
