@@ -1,0 +1,49 @@
+using System.Reflection;
+using Microsoft.AspNetCore.Authorization;
+using StudentProjectManagement.Controller;
+
+namespace StudentProjectManagement.UnitTests.Defense;
+
+public sealed class DefenseScheduleControllerAuthorizationTests
+{
+    [Fact]
+    public void Controller_ShouldRequireApprovedAccount_ForAllActions()
+    {
+        var authorization = typeof(DefenseScheduleController).GetCustomAttribute<AuthorizeAttribute>();
+
+        Assert.NotNull(authorization);
+        Assert.Equal("ApprovedAccount", authorization.Policy);
+    }
+
+    [Theory]
+    [InlineData(nameof(DefenseScheduleController.CreateCommittee))]
+    [InlineData(nameof(DefenseScheduleController.DeleteCommittee))]
+    [InlineData(nameof(DefenseScheduleController.AddMember))]
+    [InlineData(nameof(DefenseScheduleController.RemoveMember))]
+    [InlineData(nameof(DefenseScheduleController.AssignSlot))]
+    [InlineData(nameof(DefenseScheduleController.UpdateSlotStatus))]
+    public void ScheduleManagementActions_ShouldRequireLecturerOrAdmin(string actionName)
+    {
+        var authorization = GetAction(actionName).GetCustomAttribute<AuthorizeAttribute>();
+
+        Assert.NotNull(authorization);
+        Assert.Equal("Lecturer,Admin", authorization.Roles);
+    }
+
+    [Theory]
+    [InlineData(nameof(DefenseScheduleController.GetCommittees))]
+    [InlineData(nameof(DefenseScheduleController.GetCommitteeById))]
+    public void ReadActions_ShouldInheritApprovedAccountPolicy(string actionName)
+    {
+        var method = GetAction(actionName);
+
+        Assert.Null(method.GetCustomAttribute<AllowAnonymousAttribute>());
+        Assert.Null(method.GetCustomAttribute<AuthorizeAttribute>());
+    }
+
+    private static MethodInfo GetAction(string name)
+    {
+        return typeof(DefenseScheduleController).GetMethod(name)
+            ?? throw new InvalidOperationException($"DefenseScheduleController action '{name}' was not found.");
+    }
+}
