@@ -263,12 +263,18 @@ export default function LecturerMilestones() {
                 ) : filteredMilestones.length === 0 ? (
                     <div style={{ textAlign: "center", padding: "40px 20px" }}>
                         <p style={{ color: "#64748b", margin: 0 }}>No milestones found for this capstone topic.</p>
-                        <button
-                            onClick={() => handleOpenModal(null)}
-                            style={{ marginTop: "14px", background: "#2563eb", color: "white", border: "none", padding: "8px 16px", borderRadius: "6px", cursor: "pointer" }}
-                        >
-                            Create First Milestone
-                        </button>
+                        {availableMilestoneTypes.length > 0 ? (
+                            <button
+                                onClick={() => handleOpenModal(null)}
+                                style={{ marginTop: "14px", background: "#2563eb", color: "white", border: "none", padding: "8px 16px", borderRadius: "6px", cursor: "pointer" }}
+                            >
+                                Create First Milestone
+                            </button>
+                        ) : (
+                            <p style={{ color: "#64748b", marginTop: "12px", fontSize: "13px" }}>
+                                This topic already has all three milestone types: Proposal, Midterm and Final.
+                            </p>
+                        )}
                     </div>
                 ) : (
                     <table style={{ width: "100%", borderCollapse: "collapse" }}>
