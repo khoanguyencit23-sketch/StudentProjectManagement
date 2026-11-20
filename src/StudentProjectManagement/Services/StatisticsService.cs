@@ -164,6 +164,8 @@ public sealed class StatisticsService : IStatisticsService
             Id = c.Id,
             Name = c.Name,
             DefenseDate = c.DefenseDate,
+            AcademicYear = c.AcademicYear,
+            Semester = c.Semester,
             Location = c.Location,
             Note = c.Note,
             Slots = c.Slots.Select(s => new DTOs.Defense.DefenseSlotDto
