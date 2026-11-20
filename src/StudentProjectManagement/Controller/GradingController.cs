@@ -61,6 +61,7 @@ public sealed class GradingController : BaseApiController
     }
 
     [HttpGet("registrations/{registrationId:guid}")]
+    [Authorize(Roles = "Lecturer,Admin")]
     public async Task<IActionResult> GetGradeByRegistration(
         Guid registrationId,
         CancellationToken cancellationToken)
