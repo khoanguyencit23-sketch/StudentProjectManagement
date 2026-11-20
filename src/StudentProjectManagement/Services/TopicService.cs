@@ -63,7 +63,7 @@ public sealed class TopicService : ITopicService
         if (request.CategoryIds is { Count: > 0 })
         {
             var categoryIds = request.CategoryIds.Distinct().ToList();
-            query = query.Where(t => t.TopicCategories.Any(tc => categoryIds.Contains(tc.CategoryId)));
+            query = query.Where(t => t.TopicCategories.Any(tc => categoryIds.Contains(tc.CategoryId) && tc.Category != null && tc.Category.IsActive));
         }
 
         if (request.OnlyAvailable == true)
@@ -666,9 +666,57 @@ public sealed class TopicService : ITopicService
     public async Task<IReadOnlyCollection<CategoryDto>> GetCategoriesAsync(
         CancellationToken cancellationToken = default)
     {
-        return await _context.Categories.AsNoTracking().OrderBy(c => c.Name)
-            .Select(c => new CategoryDto { Id = c.Id, Name = c.Name })
+        return await _context.Categories.AsNoTracking()
+            .Where(c => c.IsActive)
+            .OrderBy(c => c.Name)
+            .Select(c => new CategoryDto { Id = c.Id, Name = c.Name, IsActive = c.IsActive })
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyCollection<CategoryDto>> GetManageCategoriesAsync(CancellationToken cancellationToken = default)
+    {
+        EnsureAdmin();
+        return await _context.Categories.AsNoTracking()
+            .OrderBy(c => c.Name)
+            .Select(c => new CategoryDto { Id = c.Id, Name = c.Name, IsActive = c.IsActive })
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<CategoryDto> CreateCategoryAsync(string name, CancellationToken cancellationToken = default)
+    {
+        EnsureAdmin();
+        var normalizedName = name?.Trim();
+        if (string.IsNullOrWhiteSpace(normalizedName) || normalizedName.Length > 100)
+            throw new ArgumentException("Category name must contain 1-100 characters.");
+
+        if (await _context.Categories.AnyAsync(c => c.Name == normalizedName, cancellationToken))
+            throw new InvalidOperationException("A category with this name already exists.");
+
+        var category = new Category { Name = normalizedName, IsActive = true };
+        _context.Categories.Add(category);
+        await _context.SaveChangesAsync(cancellationToken);
+        return new CategoryDto { Id = category.Id, Name = category.Name, IsActive = category.IsActive };
+    }
+
+    public async Task<CategoryDto> SetCategoryActiveAsync(Guid categoryId, bool isActive, CancellationToken cancellationToken = default)
+    {
+        EnsureAdmin();
+        var category = await _context.Categories.FirstOrDefaultAsync(c => c.Id == categoryId, cancellationToken)
+            ?? throw new KeyNotFoundException("Category not found.");
+
+        if (category.IsActive != isActive)
+        {
+            category.IsActive = isActive;
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
+        return new CategoryDto { Id = category.Id, Name = category.Name, IsActive = category.IsActive };
+    }
+
+    private void EnsureAdmin()
+    {
+        if (!string.Equals(_currentUserService.Role, "Admin", StringComparison.OrdinalIgnoreCase))
+            throw new UnauthorizedAccessException("Only Admin may manage categories.");
     }
 
     private async Task EnsureEligibleSupervisorAsync(Guid supervisorId, CancellationToken cancellationToken)
@@ -692,9 +740,7 @@ public sealed class TopicService : ITopicService
         CancellationToken cancellationToken)
     {
         if (categoryIds is null || categoryIds.Count == 0)
-        {
-            return;
-        }
+            throw new ArgumentException("Every topic and proposal must have at least one active category.");
 
         var distinctIds = categoryIds.Distinct().ToList();
         if (distinctIds.Count != categoryIds.Count)
@@ -703,13 +749,11 @@ public sealed class TopicService : ITopicService
         }
 
         var validCount = await _context.Categories.CountAsync(
-            category => distinctIds.Contains(category.Id),
+            category => distinctIds.Contains(category.Id) && category.IsActive,
             cancellationToken);
 
         if (validCount != distinctIds.Count)
-        {
-            throw new ArgumentException("One or more selected categories do not exist.");
-        }
+            throw new ArgumentException("All selected categories must exist and be Active.");
     }
 
     private async Task AttachCategoriesAsync(
@@ -718,11 +762,6 @@ public sealed class TopicService : ITopicService
         CancellationToken cancellationToken)
     {
         await ValidateCategoryIdsAsync(categoryIds, cancellationToken);
-
-        if (categoryIds is null || categoryIds.Count == 0)
-        {
-            return;
-        }
 
         _context.TopicCategories.AddRange(categoryIds.Select(categoryId => new TopicCategory
         {
@@ -749,7 +788,7 @@ public sealed class TopicService : ITopicService
             IsStudentProposal = topic.IsStudentProposal,
             ProposedByStudentId = topic.ProposedByStudentId,
             ProposedByStudentName = topic.ProposedByStudent?.FullName,
-            Categories = topic.TopicCategories.Select(tc => new CategoryDto { Id = tc.CategoryId, Name = tc.Category?.Name ?? string.Empty })
+            Categories = topic.TopicCategories.Select(tc => new CategoryDto { Id = tc.CategoryId, Name = tc.Category?.Name ?? string.Empty, IsActive = tc.Category?.IsActive ?? false })
                 .OrderBy(c => c.Name).ToList(),
             CreatedAt = topic.CreatedAt,
             UpdatedAt = topic.UpdatedAt
