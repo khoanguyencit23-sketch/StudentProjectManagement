@@ -3,6 +3,15 @@ import { milestoneApi, topicApi } from "../../../services/api";
 import LecturerTaskManagementPanel from "./LecturerTaskManagementPanel";
 import "./milestones.css";
 
+const MILESTONE_TYPES = [
+    { value: 1, label: "Proposal" },
+    { value: 2, label: "Midterm" },
+    { value: 3, label: "Final" }
+];
+
+const getMilestoneTypeLabel = (type) =>
+    MILESTONE_TYPES.find((option) => option.value === Number(type))?.label || "Unknown";
+
 export default function LecturerMilestones() {
     const [topics, setTopics] = useState([]);
     const [selectedTopicId, setSelectedTopicId] = useState("");
@@ -20,7 +29,7 @@ export default function LecturerMilestones() {
     const [title, setTitle] = useState("");
     const [description, setDescription] = useState("");
     const [deadline, setDeadline] = useState("");
-    const [orderIndex, setOrderIndex] = useState(1);
+    const [milestoneType, setMilestoneType] = useState("1");
     const [submitting, setSubmitting] = useState(false);
 
     const loadTopics = async () => {
@@ -86,13 +95,16 @@ export default function LecturerMilestones() {
             setTitle(m.title);
             setDescription(m.description || "");
             setDeadline(m.deadline ? m.deadline.substring(0, 10) : "");
-            setOrderIndex(m.orderIndex || 1);
+            setMilestoneType(String(m.type ?? 1));
         } else {
+            const usedTypes = new Set(milestones.map((item) => Number(item.type)));
+            const nextAvailableType = MILESTONE_TYPES.find((option) => !usedTypes.has(option.value));
+
             setModalTopicId(selectedTopicId);
             setTitle("");
             setDescription("");
             setDeadline("");
-            setOrderIndex(milestones.length + 1);
+            setMilestoneType(nextAvailableType ? String(nextAvailableType.value) : "");
         }
         setIsModalOpen(true);
     };
@@ -106,18 +118,18 @@ export default function LecturerMilestones() {
         try {
             const payload = {
                 topicId: modalTopicId,
+                type: Number(milestoneType),
                 title: title.trim(),
                 description: description.trim(),
-                deadline: new Date(deadline).toISOString(),
-                orderIndex: parseInt(orderIndex, 10)
+                deadline: new Date(`${deadline}T23:59:59`).toISOString()
             };
 
             if (editingMilestone) {
+                // The update endpoint does not allow changing the milestone Type.
                 await milestoneApi.updateMilestone(editingMilestone.id, {
                     title: payload.title,
                     description: payload.description,
-                    deadline: payload.deadline,
-                    orderIndex: payload.orderIndex
+                    deadline: payload.deadline
                 });
                 setSuccessMsg("Milestone updated successfully.");
             } else {
@@ -151,6 +163,10 @@ export default function LecturerMilestones() {
         m.title.toLowerCase().includes(search.toLowerCase()) ||
         (m.description && m.description.toLowerCase().includes(search.toLowerCase()))
     );
+    const availableMilestoneTypes = MILESTONE_TYPES.filter(
+        (option) => !milestones.some((milestone) => Number(milestone.type) === option.value)
+    );
+    const canCreateMilestone = Boolean(selectedTopicId) && availableMilestoneTypes.length > 0 && !loading;
 
     const now = new Date();
     const overdueCount = milestones.filter(m => new Date(m.deadline) < now).length;
@@ -167,6 +183,8 @@ export default function LecturerMilestones() {
                     className="lm-filter-btn active"
                     style={{ background: "#2563eb", color: "white", padding: "10px 18px", border: "none", borderRadius: "8px", cursor: "pointer", fontWeight: "600" }}
                     onClick={() => handleOpenModal(null)}
+                    disabled={!canCreateMilestone}
+                    title={availableMilestoneTypes.length === 0 ? "This topic already has Proposal, Midterm and Final milestones." : ""}
                 >
                     + Create Milestone
                 </button>
@@ -256,7 +274,7 @@ export default function LecturerMilestones() {
                     <table style={{ width: "100%", borderCollapse: "collapse" }}>
                         <thead>
                             <tr style={{ background: "#f8fafc", textAlign: "left", color: "#475569", fontSize: "13px" }}>
-                                <th style={{ padding: "12px 14px", borderBottom: "1px solid #e2e8f0" }}>#</th>
+                                <th style={{ padding: "12px 14px", borderBottom: "1px solid #e2e8f0" }}>Type</th>
                                 <th style={{ padding: "12px 14px", borderBottom: "1px solid #e2e8f0" }}>Milestone Title</th>
                                 <th style={{ padding: "12px 14px", borderBottom: "1px solid #e2e8f0" }}>Description</th>
                                 <th style={{ padding: "12px 14px", borderBottom: "1px solid #e2e8f0" }}>Deadline</th>
@@ -269,7 +287,7 @@ export default function LecturerMilestones() {
                                 const isPassed = new Date(m.deadline) < now;
                                 return (
                                     <tr key={m.id} style={{ borderBottom: "1px solid #f1f5f9", fontSize: "14px" }}>
-                                        <td style={{ padding: "12px 14px", color: "#64748b" }}>{m.orderIndex}</td>
+                                        <td style={{ padding: "12px 14px", color: "#64748b" }}>{getMilestoneTypeLabel(m.type)}</td>
                                         <td style={{ padding: "12px 14px" }}><strong>{m.title}</strong></td>
                                         <td style={{ padding: "12px 14px", color: "#64748b", maxWidth: "250px" }}>{m.description || "—"}</td>
                                         <td style={{ padding: "12px 14px" }}>
@@ -358,6 +376,32 @@ export default function LecturerMilestones() {
                             </div>
 
                             <div style={{ marginBottom: "14px" }}>
+                                <label style={{ display: "block", fontSize: "13px", fontWeight: "600", marginBottom: "6px", color: "#334155" }}>Milestone Type *</label>
+                                <select
+                                    required
+                                    value={milestoneType}
+                                    disabled={!!editingMilestone}
+                                    onChange={(e) => setMilestoneType(e.target.value)}
+                                    style={{ width: "100%", padding: "8px 10px", border: "1px solid #cbd5e1", borderRadius: "6px", boxSizing: "border-box" }}
+                                >
+                                    <option value="" disabled>Select a milestone type</option>
+                                    {MILESTONE_TYPES.map((option) => {
+                                        const alreadyExists = milestones.some((milestone) => Number(milestone.type) === option.value);
+                                        return (
+                                            <option key={option.value} value={option.value} disabled={!editingMilestone && alreadyExists}>
+                                                {option.label}{!editingMilestone && alreadyExists ? " (already created)" : ""}
+                                            </option>
+                                        );
+                                    })}
+                                </select>
+                                {editingMilestone && (
+                                    <small style={{ display: "block", color: "#64748b", marginTop: "5px" }}>
+                                        Milestone type cannot be changed after creation.
+                                    </small>
+                                )}
+                            </div>
+
+                            <div style={{ marginBottom: "14px" }}>
                                 <label style={{ display: "block", fontSize: "13px", fontWeight: "600", marginBottom: "6px", color: "#334155" }}>Milestone Title *</label>
                                 <input
                                     type="text"
@@ -379,28 +423,15 @@ export default function LecturerMilestones() {
                                 />
                             </div>
 
-                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "18px" }}>
-                                <div>
-                                    <label style={{ display: "block", fontSize: "13px", fontWeight: "600", marginBottom: "6px", color: "#334155" }}>Deadline *</label>
-                                    <input
-                                        type="date"
-                                        required
-                                        value={deadline}
-                                        onChange={(e) => setDeadline(e.target.value)}
-                                        style={{ width: "100%", padding: "8px 10px", border: "1px solid #cbd5e1", borderRadius: "6px", boxSizing: "border-box" }}
-                                    />
-                                </div>
-                                <div>
-                                    <label style={{ display: "block", fontSize: "13px", fontWeight: "600", marginBottom: "6px", color: "#334155" }}>Order Index *</label>
-                                    <input
-                                        type="number"
-                                        min="1"
-                                        required
-                                        value={orderIndex}
-                                        onChange={(e) => setOrderIndex(e.target.value)}
-                                        style={{ width: "100%", padding: "8px 10px", border: "1px solid #cbd5e1", borderRadius: "6px", boxSizing: "border-box" }}
-                                    />
-                                </div>
+                            <div style={{ marginBottom: "18px" }}>
+                                <label style={{ display: "block", fontSize: "13px", fontWeight: "600", marginBottom: "6px", color: "#334155" }}>Deadline *</label>
+                                <input
+                                    type="date"
+                                    required
+                                    value={deadline}
+                                    onChange={(e) => setDeadline(e.target.value)}
+                                    style={{ width: "100%", padding: "8px 10px", border: "1px solid #cbd5e1", borderRadius: "6px", boxSizing: "border-box" }}
+                                />
                             </div>
 
                             <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px" }}>
