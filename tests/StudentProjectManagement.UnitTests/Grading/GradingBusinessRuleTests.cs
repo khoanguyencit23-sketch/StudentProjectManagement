@@ -329,6 +329,33 @@ public sealed class GradingBusinessRuleTests
     }
 
     [Fact]
+    public async Task UpdateGradeAsync_ShouldRejectTopicSupervisorWhoDidNotCreateTheGrade()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db);
+        var chairmanService = new GradingService(db, MockUser(seed.ChairmanId, "Lecturer"));
+        var grade = await chairmanService.CreateGradeAsync(ManualRequest(seed.RegistrationId, 8));
+        var supervisorService = new GradingService(db, MockUser(seed.SupervisorId, "Lecturer"));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            supervisorService.UpdateGradeAsync(grade.Id, new UpdateGradeRequest { ManualTotalScore = 9 }));
+        Assert.Equal(8, (await db.Grades.AsNoTracking().SingleAsync(x => x.Id == grade.Id)).TotalScore);
+    }
+
+    [Fact]
+    public async Task DeleteGradeAsync_ShouldRejectAdministratorWhoDidNotCreateTheGrade()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db);
+        var chairmanService = new GradingService(db, MockUser(seed.ChairmanId, "Lecturer"));
+        var grade = await chairmanService.CreateGradeAsync(ManualRequest(seed.RegistrationId, 8));
+        var adminService = new GradingService(db, MockUser(Guid.NewGuid(), "Admin"));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => adminService.DeleteGradeAsync(grade.Id));
+        Assert.Single(await db.Grades.Where(x => x.Id == grade.Id).ToListAsync());
+    }
+
+    [Fact]
     public async Task CreateGradeAsync_ShouldRejectUnknownEvaluationCriteria()
     {
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
