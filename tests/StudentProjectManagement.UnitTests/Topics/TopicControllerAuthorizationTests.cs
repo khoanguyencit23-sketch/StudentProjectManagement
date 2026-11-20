@@ -28,6 +28,7 @@ public sealed class TopicControllerAuthorizationTests
     [InlineData(nameof(TopicController.Update))]
     [InlineData(nameof(TopicController.Delete))]
     [InlineData(nameof(TopicController.ReviewRegistration))]
+    [InlineData(nameof(TopicController.UpdateCategoryStatus))]
     public void AdministrativeTopicActions_ShouldRestrictToAdmins(string actionName)
     {
         var authorization = GetAction(actionName).GetCustomAttribute<AuthorizeAttribute>();
