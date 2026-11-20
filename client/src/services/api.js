@@ -158,6 +158,7 @@ export const gradingApi = {
     deleteCriteria: (id) => api.delete(`/api/v1/Grading/criteria/${id}`),
     getGradeByRegistration: (regId) => api.get(`/api/v1/Grading/registrations/${regId}`),
     getGradesByTopic: (topicId) => api.get(`/api/v1/Grading/topics/${topicId}`),
+    getMyGradesByTopic: (topicId) => api.get(`/api/v1/Grading/topics/${topicId}/my`),
     createGrade: (data) => api.post("/api/v1/Grading", data),
     updateGrade: (id, data) => api.put(`/api/v1/Grading/${id}`, data),
     deleteGrade: (id) => api.delete(`/api/v1/Grading/${id}`),
