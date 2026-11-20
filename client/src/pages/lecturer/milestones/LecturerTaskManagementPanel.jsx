@@ -1,0 +1,175 @@
+import { useCallback, useEffect, useState } from "react";
+import { progressApi, topicApi } from "../../../services/api";
+
+const unwrap = (response) => response?.data?.data ?? response?.data ?? null;
+const statusLabel = (status) => ({
+    0: "To do", 1: "In progress", 2: "Submitted for review",
+    3: "Revision required", 4: "Completed", 5: "Blocked", 6: "Overdue",
+    ToDo: "To do", InProgress: "In progress", SubmittedForReview: "Submitted for review",
+    RevisionRequired: "Revision required", Completed: "Completed", Blocked: "Blocked", Overdue: "Overdue",
+}[status] ?? String(status));
+
+export default function LecturerTaskManagementPanel({ topicId, milestones = [] }) {
+    const [progress, setProgress] = useState(null);
+    const [students, setStudents] = useState([]);
+    const [milestoneId, setMilestoneId] = useState("");
+    const [title, setTitle] = useState("");
+    const [description, setDescription] = useState("");
+    const [deadline, setDeadline] = useState("");
+    const [assigneeIds, setAssigneeIds] = useState([]);
+    const [loading, setLoading] = useState(false);
+    const [saving, setSaving] = useState(false);
+    const [busyTaskId, setBusyTaskId] = useState("");
+    const [error, setError] = useState("");
+    const [message, setMessage] = useState("");
+
+    useEffect(() => {
+        if (!milestoneId && milestones.length > 0) setMilestoneId(milestones[0].id);
+    }, [milestones, milestoneId]);
+
+    const loadData = useCallback(async () => {
+        if (!topicId) return;
+        setLoading(true);
+        setError("");
+        try {
+            const [progressResponse, registrationResponse] = await Promise.all([
+                progressApi.getProjectProgress(topicId),
+                topicApi.getRegistrations(topicId),
+            ]);
+            setProgress(unwrap(progressResponse));
+            const registrations = unwrap(registrationResponse) ?? [];
+            setStudents(registrations.filter((item) => item.status === 1 || item.status === "Approved"));
+        } catch (requestError) {
+            setError(requestError.response?.data?.message || "Unable to load project tasks.");
+        } finally {
+            setLoading(false);
+        }
+    }, [topicId]);
+
+    useEffect(() => {
+        loadData();
+    }, [loadData]);
+
+    const handleCreateTask = async (event) => {
+        event.preventDefault();
+        setSaving(true);
+        setError("");
+        setMessage("");
+        try {
+            if (!milestoneId) throw new Error("Create a milestone before adding tasks.");
+            if (assigneeIds.length === 0) throw new Error("Select at least one approved project member.");
+            await progressApi.createTask(milestoneId, {
+                title: title.trim(),
+                description: description.trim() || null,
+                deadline: new Date(deadline).toISOString(),
+                assignees: assigneeIds.map((studentId, index) => ({ studentId, isMainAssignee: index === 0 })),
+            });
+            setTitle("");
+            setDescription("");
+            setDeadline("");
+            setAssigneeIds([]);
+            setMessage("Task created and assigned.");
+            await loadData();
+        } catch (requestError) {
+            setError(requestError.response?.data?.message || requestError.message || "Unable to create task.");
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleReview = async (task, approve) => {
+        const comment = approve ? "" : window.prompt("Enter a revision comment for the student:");
+        if (!approve && !comment?.trim()) return;
+        setBusyTaskId(task.id);
+        setError("");
+        setMessage("");
+        try {
+            await progressApi.reviewTask(task.id, { approve, comment: comment?.trim() || null });
+            setMessage(approve ? "Task marked as completed." : "Revision requested and feedback recorded.");
+            await loadData();
+        } catch (requestError) {
+            setError(requestError.response?.data?.message || "Unable to review task.");
+        } finally {
+            setBusyTaskId("");
+        }
+    };
+
+    const tasks = progress?.milestones ?? [];
+
+    return (
+        <section style={{ marginTop: 24, background: "#fff", border: "1px solid #e2e8f0", borderRadius: 12, padding: 20 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                <div>
+                    <h2 style={{ margin: 0, color: "#0f172a", fontSize: 20 }}>Task & Progress Management</h2>
+                    <p style={{ margin: "6px 0 0", color: "#64748b", fontSize: 13 }}>Assign work to approved team members, monitor progress and review submitted tasks.</p>
+                </div>
+                <button type="button" onClick={loadData} disabled={loading} style={{ border: "1px solid #cbd5e1", borderRadius: 8, padding: "8px 12px", background: "#fff", cursor: "pointer" }}>Refresh</button>
+            </div>
+
+            {error && <p role="alert" style={{ color: "#b91c1c" }}>{error}</p>}
+            {message && <p role="status" style={{ color: "#047857" }}>{message}</p>}
+
+            <form onSubmit={handleCreateTask} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10, padding: 14, background: "#f8fafc", borderRadius: 10, marginTop: 14 }}>
+                <label style={{ display: "grid", gap: 5, fontSize: 12, color: "#475569" }}>
+                    Milestone
+                    <select value={milestoneId} onChange={(event) => setMilestoneId(event.target.value)} required style={{ border: "1px solid #cbd5e1", borderRadius: 7, padding: 9, background: "#fff" }}>
+                        <option value="">Select milestone</option>
+                        {milestones.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+                    </select>
+                </label>
+                <label style={{ display: "grid", gap: 5, fontSize: 12, color: "#475569" }}>
+                    Task title
+                    <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={250} required style={{ border: "1px solid #cbd5e1", borderRadius: 7, padding: 9 }} />
+                </label>
+                <label style={{ display: "grid", gap: 5, fontSize: 12, color: "#475569" }}>
+                    Deadline
+                    <input type="datetime-local" value={deadline} onChange={(event) => setDeadline(event.target.value)} required style={{ border: "1px solid #cbd5e1", borderRadius: 7, padding: 9 }} />
+                </label>
+                <label style={{ display: "grid", gap: 5, fontSize: 12, color: "#475569" }}>
+                    Approved students (select multiple)
+                    <select multiple value={assigneeIds} onChange={(event) => setAssigneeIds(Array.from(event.target.selectedOptions, (option) => option.value))} style={{ minHeight: 88, border: "1px solid #cbd5e1", borderRadius: 7, padding: 6, background: "#fff" }}>
+                        {students.map((student) => <option key={student.studentId} value={student.studentId}>{student.studentName}</option>)}
+                    </select>
+                </label>
+                <label style={{ display: "grid", gap: 5, fontSize: 12, color: "#475569", gridColumn: "1 / -1" }}>
+                    Description
+                    <textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} rows={2} style={{ border: "1px solid #cbd5e1", borderRadius: 7, padding: 9 }} />
+                </label>
+                <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                    <span style={{ fontSize: 12, color: "#64748b" }}>The first selected student is set as the main assignee.</span>
+                    <button type="submit" disabled={saving || !milestones.length || !students.length} style={{ border: 0, borderRadius: 7, padding: "9px 14px", background: "#1d4ed8", color: "#fff", cursor: "pointer" }}>{saving ? "Creating..." : "Create task"}</button>
+                </div>
+            </form>
+
+            {loading ? <p style={{ color: "#64748b" }}>Loading tasks...</p> : tasks.length === 0 ? (
+                <p style={{ color: "#64748b", marginBottom: 0 }}>No milestones or tasks are available for this project yet.</p>
+            ) : (
+                <div style={{ display: "grid", gap: 14, marginTop: 16 }}>
+                    {tasks.map((milestone) => (
+                        <div key={milestone.id}>
+                            <h3 style={{ color: "#0f172a", fontSize: 15, margin: "4px 0 8px" }}>{milestone.title} · {milestone.completionPercent ?? 0}%</h3>
+                            {(milestone.tasks ?? []).length === 0 ? <p style={{ color: "#94a3b8", fontSize: 13 }}>No tasks in this milestone.</p> : (
+                                <div style={{ display: "grid", gap: 8 }}>
+                                    {milestone.tasks.map((task) => (
+                                        <article key={task.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", border: "1px solid #e2e8f0", borderRadius: 9, padding: 12 }}>
+                                            <div>
+                                                <strong style={{ color: "#0f172a" }}>{task.title}</strong>
+                                                <div style={{ color: "#64748b", fontSize: 12, marginTop: 4 }}>{statusLabel(task.status)} · {task.completionPercent}% · {task.assignees?.map((x) => x.studentName).join(", ")}</div>
+                                            </div>
+                                            {(task.status === 2 || task.status === "SubmittedForReview") && (
+                                                <div style={{ display: "flex", gap: 8 }}>
+                                                    <button type="button" disabled={busyTaskId === task.id} onClick={() => handleReview(task, false)} style={{ border: "1px solid #cbd5e1", borderRadius: 7, background: "#fff", padding: "7px 10px", cursor: "pointer" }}>Request revision</button>
+                                                    <button type="button" disabled={busyTaskId === task.id} onClick={() => handleReview(task, true)} style={{ border: 0, borderRadius: 7, background: "#047857", color: "#fff", padding: "7px 10px", cursor: "pointer" }}>Approve</button>
+                                                </div>
+                                            )}
+                                        </article>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    ))}
+                </div>
+            )}
+        </section>
+    );
+}
