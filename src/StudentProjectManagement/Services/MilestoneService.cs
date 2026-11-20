@@ -121,6 +121,7 @@ public sealed class MilestoneService : IMilestoneService
     {
         var milestone = await _context.Milestones
             .Include(m => m.Topic)
+            .Include(m => m.Tasks)
             .FirstOrDefaultAsync(m => m.Id == id, cancellationToken);
 
         if (milestone is null || milestone.Topic is null)
@@ -166,6 +167,11 @@ public sealed class MilestoneService : IMilestoneService
         if (hasSubmissions)
         {
             throw new InvalidOperationException("Cannot delete milestone because students have already submitted work.");
+        }
+
+        if (milestone.Tasks.Count > 0)
+        {
+            throw new InvalidOperationException("Cannot delete milestone while tasks are attached. Remove or reassign its tasks first.");
         }
 
         _context.Milestones.Remove(milestone); // DbContext chuyển thành xóa mềm
