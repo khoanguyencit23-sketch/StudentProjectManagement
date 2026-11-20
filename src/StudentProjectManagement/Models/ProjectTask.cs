@@ -13,6 +13,7 @@ public sealed class ProjectTask : BaseEntity
     public string? Result { get; set; }
     public string? EvidenceUrl { get; set; }
     public string? BlockedReason { get; set; }
+    public string? UncompleteReason { get; set; }
     public byte[] RowVersion { get; set; } = Array.Empty<byte>();
     public Milestone? Milestone { get; set; }
     public ICollection<TaskAssignee> Assignees { get; set; } = new List<TaskAssignee>();
