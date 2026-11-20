@@ -78,7 +78,7 @@ public sealed class GradingServiceTests
             Id = Guid.NewGuid(),
             CommitteeId = committee.Id,
             LecturerId = councilMemberId,
-            MemberRole = "Member"
+            MemberRole = "Chairman"
         });
 
         context.DefenseSlots.Add(new DefenseSlot
@@ -136,7 +136,7 @@ public sealed class GradingServiceTests
     }
 
     [Fact]
-    public async Task CreateGradeAsync_ShouldAllowBothSupervisorAndCouncilMemberToGradeSameStudent()
+    public async Task CreateGradeAsync_ShouldAllowSupervisorAndChairmanToGradeSameStudent()
     {
         var adminUser = MockUser(Guid.NewGuid(), "Admin");
         await using var context = CreateDbContext(adminUser);
@@ -153,16 +153,16 @@ public sealed class GradingServiceTests
 
         Assert.Equal("Supervisor", supervisorGrade.EvaluationType);
 
-        // 2. Council member grades same student & registration
+        // 2. Chairman grades the same student & registration
         var councilService = new GradingService(context, MockUser(seed.CouncilMemberId, "Lecturer"));
         var councilGrade = await councilService.CreateGradeAsync(new CreateGradeRequest
         {
             TopicRegistrationId = seed.RegistrationId,
             ManualTotalScore = 8.0,
-            Comment = "Council member evaluation"
+            Comment = "Chairman evaluation"
         });
 
-        Assert.Equal("CouncilMember", councilGrade.EvaluationType);
+        Assert.Equal("Chairman", councilGrade.EvaluationType);
 
         // Both grades should exist in DB for the same registration
         var grades = await context.Grades.Where(g => g.TopicRegistrationId == seed.RegistrationId).ToListAsync();
