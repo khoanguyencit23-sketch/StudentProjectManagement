@@ -600,6 +600,8 @@ namespace StudentProjectManagement.Data.Migrations
             modelBuilder.Entity("StudentProjectManagement.Models.User", b =>
                 {
                     b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<int>("FailedLoginAttempts").ValueGeneratedOnAdd().HasColumnType("int").HasDefaultValue(0);
+                    b.Property<DateTimeOffset?>("LoginLockedUntil").HasColumnType("datetimeoffset");
                     b.Property<global::StudentProjectManagement.Models.AccountStatus>("AccountStatus").IsRequired().HasConversion<string>().HasMaxLength(30).HasColumnType("nvarchar(30)").HasDefaultValue(global::StudentProjectManagement.Models.AccountStatus.Active).HasSentinel((global::StudentProjectManagement.Models.AccountStatus)0);
                     b.Property<DateTimeOffset?>("ApprovedAt").HasColumnType("datetimeoffset");
                     b.Property<Guid?>("ApprovedByUserId").HasColumnType("uniqueidentifier");
@@ -950,6 +952,7 @@ namespace StudentProjectManagement.Data.Migrations
                     b.Property<int>("FailedAttempts").ValueGeneratedOnAdd().HasColumnType("int").HasDefaultValue(0);
                     b.Property<bool>("IsDeleted").HasColumnType("bit");
                     b.Property<DateTimeOffset?>("InvalidatedAt").HasColumnType("datetimeoffset");
+                    b.Property<DateTimeOffset?>("LockedUntil").HasColumnType("datetimeoffset");
                     b.Property<int>("MaxAttempts").ValueGeneratedOnAdd().HasColumnType("int").HasDefaultValue(5);
                     b.Property<string>("NormalizedEmail").IsRequired().HasMaxLength(256).HasColumnType("nvarchar(256)");
                     b.Property<global::StudentProjectManagement.Models.OtpPurpose>("Purpose").IsRequired().HasConversion<string>().HasMaxLength(50).HasColumnType("nvarchar(50)");
