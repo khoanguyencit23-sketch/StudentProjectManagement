@@ -86,6 +86,19 @@ function AdminTopics() {
         loadCategories();
     }, [loadCategories]);
 
+    useEffect(() => {
+        loadSupervisors();
+    }, [loadSupervisors]);
+
+    const loadSupervisors = useCallback(async () => {
+        try {
+            const res = await topicApi.getSupervisors();
+            const items = res.data?.data || res.data || [];
+            if (Array.isArray(items)) setSupervisors(items);
+        } catch {
+            setSupervisors([]);
+        }
+    }, []);
     const filteredTopics = useMemo(() => {
         const keyword = search.toLowerCase();
 
@@ -118,7 +131,7 @@ function AdminTopics() {
 
     const openAddModal = () => {
         setEditingTopic(null);
-        setFormData(emptyForm);
+        setFormData({ ...emptyForm, supervisorId: supervisors[0]?.id || "" });
         setFormError("");
         setShowModal(true);
     };
@@ -127,6 +140,7 @@ function AdminTopics() {
         setEditingTopic(topic);
         setFormData({
             title: topic.title,
+            supervisorId: topic.supervisorId || "",
             department: topic.department,
             domain: topic.domain,
             categoryIds: (topic.categories || []).map((category) => category.id),
