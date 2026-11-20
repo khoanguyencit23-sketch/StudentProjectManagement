@@ -254,6 +254,9 @@ namespace StudentProjectManagement.Data.Migrations
                     b.Property<Guid>("GradedBy")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("bit");
 
@@ -279,6 +282,10 @@ namespace StudentProjectManagement.Data.Migrations
                     b.HasIndex("GradedBy");
 
                     b.HasIndex("TopicRegistrationId");
+
+                    b.HasIndex("TopicRegistrationId", "StudentId", "GradedBy")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
 
                     b.ToTable("Grades", (string)null);
                 });
@@ -702,6 +709,8 @@ namespace StudentProjectManagement.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Grader");
+
+                    b.Navigation("Student");
 
                     b.Navigation("TopicRegistration");
                 });
