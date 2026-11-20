@@ -247,6 +247,43 @@ public sealed class TopicCategoryBusinessRuleTests
     }
 
     [Fact]
+    public async Task UpdateCategoryStatusAsync_ShouldDeactivateCategoryAndWriteAudit()
+    {
+        var adminId = Guid.NewGuid();
+        var user = new Mock<ICurrentUserService>();
+        user.Setup(x => x.UserId).Returns(adminId);
+        user.Setup(x => x.Role).Returns("Admin");
+        await using var db = CreateDbContext(user.Object);
+        var category = new Category { Name = "AI" };
+        db.Categories.Add(category);
+        await db.SaveChangesAsync();
+
+        var service = new TopicService(db, user.Object);
+        await service.UpdateCategoryStatusAsync(category.Id, false);
+
+        Assert.False((await db.Categories.AsNoTracking().SingleAsync(x => x.Id == category.Id)).IsActive);
+        Assert.Empty(await service.GetCategoriesAsync());
+        Assert.Equal(1, await db.AuditLogs.CountAsync(x => x.EntityId == category.Id && x.Action == "CATEGORY_DEACTIVATED"));
+    }
+
+    [Fact]
+    public async Task UpdateCategoryStatusAsync_ShouldRejectNonAdmin()
+    {
+        var lecturerId = Guid.NewGuid();
+        var user = new Mock<ICurrentUserService>();
+        user.Setup(x => x.UserId).Returns(lecturerId);
+        user.Setup(x => x.Role).Returns("Lecturer");
+        await using var db = CreateDbContext(user.Object);
+        var category = new Category { Name = "AI" };
+        db.Categories.Add(category);
+        await db.SaveChangesAsync();
+
+        var service = new TopicService(db, user.Object);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.UpdateCategoryStatusAsync(category.Id, false));
+        Assert.True((await db.Categories.AsNoTracking().SingleAsync(x => x.Id == category.Id)).IsActive);
+    }
+
+    [Fact]
     public async Task GetTopicsAsync_ShouldUseOrMatching_WhenMultipleCategoryIdsAreSelected()
     {
         var user = new Mock<ICurrentUserService>();
