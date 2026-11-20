@@ -197,7 +197,7 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
 
         // 1. Kiểm tra đăng ký đã được xếp lịch bảo vệ đang hoạt động chưa
         var alreadyScheduled = await _context.DefenseSlots
-            .AnyAsync(s => s.TopicRegistrationId == request.TopicRegistrationId && s.Status != "Cancelled", cancellationToken);
+            .AnyAsync(s => s.TopicRegistrationId == request.TopicRegistrationId && s.Status.ToUpper() != "CANCELLED", cancellationToken);
         if (alreadyScheduled)
             throw new InvalidOperationException("This topic registration already has an active defense schedule.");
 
@@ -207,7 +207,7 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
             var roomConflict = await _context.DefenseSlots
                 .AnyAsync(s => s.Room != null && s.Room.ToLower() == request.Room.Trim().ToLower()
                             && s.ScheduledTime == request.ScheduledTime
-                            && s.Status != "Cancelled", cancellationToken);
+                            && s.Status.ToUpper() != "CANCELLED", cancellationToken);
             if (roomConflict)
                 throw new InvalidOperationException($"Room '{request.Room.Trim()}' is already booked for another defense at {request.ScheduledTime:HH:mm dd/MM/yyyy}.");
         }
@@ -216,7 +216,7 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
         var committeeConflict = await _context.DefenseSlots
             .AnyAsync(s => s.CommitteeId == committeeId
                         && s.ScheduledTime == request.ScheduledTime
-                        && s.Status != "Cancelled", cancellationToken);
+                        && s.Status.ToUpper() != "CANCELLED", cancellationToken);
         if (committeeConflict)
             throw new InvalidOperationException($"This committee already has a defense scheduled at {request.ScheduledTime:HH:mm dd/MM/yyyy}.");
 
@@ -226,7 +226,7 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
             .AnyAsync(s => s.TopicRegistration != null
                         && s.TopicRegistration.StudentId == registration.StudentId
                         && s.ScheduledTime == request.ScheduledTime
-                        && s.Status != "Cancelled", cancellationToken);
+                        && s.Status.ToUpper() != "CANCELLED", cancellationToken);
         if (studentConflict)
             throw new InvalidOperationException($"Student '{registration.Student?.FullName}' is already scheduled for another defense at {request.ScheduledTime:HH:mm dd/MM/yyyy}.");
 
@@ -270,13 +270,15 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
 
         var requestedStatus = request.Status.Trim();
         var allowedStatuses = new[] { "Scheduled", "Completed", "Cancelled" };
-        if (!allowedStatuses.Contains(requestedStatus, StringComparer.OrdinalIgnoreCase))
+        var canonicalStatus = allowedStatuses.FirstOrDefault(
+            status => string.Equals(status, requestedStatus, StringComparison.OrdinalIgnoreCase));
+        if (canonicalStatus is null)
             throw new ArgumentException("Status must be Scheduled, Completed or Cancelled.");
         if (!string.Equals(slot.Status, "Scheduled", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(slot.Status, requestedStatus, StringComparison.OrdinalIgnoreCase))
+            !string.Equals(slot.Status, canonicalStatus, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Completed or cancelled defense slots are terminal; create a new slot to reschedule.");
 
-        slot.Status = requestedStatus;
+        slot.Status = canonicalStatus;
         await _context.SaveChangesAsync(cancellationToken);
 
         return new DefenseSlotDto
