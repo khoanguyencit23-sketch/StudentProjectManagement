@@ -639,6 +639,21 @@ public sealed class TopicService : ITopicService
         if (category.IsActive == isActive)
             throw new InvalidOperationException("The Category already has the requested status.");
 
+        if (!isActive)
+        {
+            var wouldOrphanTopic = await _context.TopicCategories
+                .Where(link => link.CategoryId == categoryId)
+                .AnyAsync(link => !_context.TopicCategories.Any(other =>
+                    other.TopicId == link.TopicId &&
+                    other.CategoryId != categoryId &&
+                    other.Category != null &&
+                    other.Category.IsActive), cancellationToken);
+
+            if (wouldOrphanTopic)
+                throw new InvalidOperationException(
+                    "This Category cannot be deactivated because at least one Topic would have no active Category.");
+        }
+
         var previous = category.IsActive;
         category.IsActive = isActive;
         _context.AuditLogs.Add(new AuditLog
