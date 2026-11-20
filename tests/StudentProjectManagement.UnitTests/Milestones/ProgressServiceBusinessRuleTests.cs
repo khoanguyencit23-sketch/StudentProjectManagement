@@ -135,7 +135,7 @@ public sealed class ProgressServiceBusinessRuleTests
             service.UpdateProgressAsync(task.Id, ProgressRequest(task, completionPercent: 101), CancellationToken.None));
 
         var unchanged = await db.ProjectTasks.AsNoTracking().SingleAsync(x => x.Id == task.Id);
-        Assert.Equal(0, unchanged.CompletionPercent);
+        Assert.Equal(0m, unchanged.CompletionPercent);
     }
 
     [Fact]
@@ -267,7 +267,7 @@ public sealed class ProgressServiceBusinessRuleTests
         }, CancellationToken.None);
 
         Assert.Equal(ProgressTaskStatus.Completed, result.Status);
-        Assert.Equal(100, result.CompletionPercent);
+        Assert.Equal(100m, result.CompletionPercent);
         Assert.Equal("TaskCompleted", await db.ProgressHistories
             .Where(x => x.TaskId == task.Id)
             .Select(x => x.Action)
