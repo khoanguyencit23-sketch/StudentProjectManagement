@@ -195,7 +195,7 @@ public sealed class TopicCategoryBusinessRuleTests
     }
 
     [Fact]
-    public async Task UpdateTopicAsync_ShouldRemoveAllCategories_WhenEmptyListIsProvided()
+    public async Task UpdateTopicAsync_ShouldRejectEmptyCategoryList_AndPreserveExistingCategory()
     {
         var lecturerId = Guid.NewGuid();
         var user = new Mock<ICurrentUserService>();
@@ -221,17 +221,20 @@ public sealed class TopicCategoryBusinessRuleTests
         await db.SaveChangesAsync();
 
         var service = new TopicService(db, user.Object);
-        await service.UpdateTopicAsync(topic.Id, new UpdateTopicRequest
-        {
-            Title = topic.Title,
-            Description = topic.Description,
-            Major = topic.Major,
-            Domain = topic.Domain,
-            MaxSlots = topic.MaxSlots,
-            CategoryIds = new List<Guid>()
-        });
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.UpdateTopicAsync(topic.Id, new UpdateTopicRequest
+            {
+                Title = topic.Title,
+                Description = topic.Description,
+                Major = topic.Major,
+                Domain = topic.Domain,
+                MaxSlots = topic.MaxSlots,
+                CategoryIds = new List<Guid>()
+            }));
 
-        Assert.Empty(await db.TopicCategories.Where(x => x.TopicId == topic.Id).ToListAsync());
+        var preservedLinks = await db.TopicCategories.Where(x => x.TopicId == topic.Id).ToListAsync();
+        Assert.Single(preservedLinks);
+        Assert.Equal(category.Id, preservedLinks[0].CategoryId);
     }
 
     [Fact]
