@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 using StudentProjectManagement.Services.Interfaces;
 using StudentProjectManagement.DTOs.Milestones;
 using StudentProjectManagement.Models;
@@ -11,15 +12,21 @@ public sealed class MilestoneService : IMilestoneService
     private readonly ApplicationDbContext _context;
     private readonly ICurrentUserService _currentUserService;
     private readonly TimeProvider _timeProvider;
+    private readonly IEmailSender? _emailSender;
+    private readonly ILogger<MilestoneService>? _logger;
 
     public MilestoneService(
         ApplicationDbContext context,
         ICurrentUserService currentUserService,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        IEmailSender? emailSender = null,
+        ILogger<MilestoneService>? logger = null)
     {
         _context = context;
         _currentUserService = currentUserService;
         _timeProvider = timeProvider;
+        _emailSender = emailSender;
+        _logger = logger;
     }
 
     private bool IsAdmin => string.Equals(_currentUserService.Role, "Admin", StringComparison.OrdinalIgnoreCase);
@@ -137,13 +144,72 @@ public sealed class MilestoneService : IMilestoneService
             throw new ArgumentException("Deadline must be in the future.");
         }
 
+        var oldDeadline = milestone.Deadline;
+        var newDeadline = request.Deadline.ToUniversalTime();
+        var oldTitle = milestone.Title;
+
         milestone.Title = request.Title.Trim();
         milestone.Description = request.Description?.Trim();
-        milestone.Deadline = request.Deadline.ToUniversalTime();
+        milestone.Deadline = newDeadline;
 
+        if (oldDeadline != newDeadline)
+        {
+            _context.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = _currentUserService.UserId,
+                Action = "MILESTONE_DEADLINE_CHANGED",
+                EntityName = "Milestone",
+                EntityId = milestone.Id,
+                BeforeData = JsonSerializer.Serialize(new { Deadline = oldDeadline }),
+                AfterData = JsonSerializer.Serialize(new { Deadline = newDeadline })
+            });
+        }
+
+        // Task deadlines are intentionally left unchanged (EX-PRO-06).
         await _context.SaveChangesAsync(cancellationToken);
 
+        if (oldDeadline != newDeadline)
+            await NotifyApprovedStudentsOfDeadlineChangeAsync(milestone, oldDeadline, cancellationToken);
+
         return MapToDto(milestone, now);
+    }
+
+    private async Task NotifyApprovedStudentsOfDeadlineChangeAsync(
+        Milestone milestone,
+        DateTimeOffset oldDeadline,
+        CancellationToken cancellationToken)
+    {
+        if (_emailSender is null || milestone.Topic is null)
+            return;
+
+        var recipients = await _context.TopicRegistrations
+            .Where(r => r.TopicId == milestone.TopicId &&
+                        r.Status == RegistrationStatus.Approved &&
+                        r.Student != null)
+            .Select(r => r.Student!.Email)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+        var subject = $"Project milestone deadline changed: {milestone.Title}";
+        var body =
+            $"The deadline for milestone '{milestone.Title}' has changed.\n" +
+            $"Previous deadline: {oldDeadline:yyyy-MM-dd HH:mm} UTC\n" +
+            $"New deadline: {milestone.Deadline:yyyy-MM-dd HH:mm} UTC\n\n" +
+            "Task deadlines inside this milestone have not been changed automatically.";
+
+        foreach (var recipient in recipients)
+        {
+            try
+            {
+                await _emailSender.SendEmailAsync(recipient, subject, body, cancellationToken);
+            }
+            catch (Exception exception)
+            {
+                _logger?.LogWarning(exception,
+                    "Milestone deadline notification could not be delivered for milestone {MilestoneId}.",
+                    milestone.Id);
+            }
+        }
     }
 
     public async Task DeleteMilestoneAsync(
