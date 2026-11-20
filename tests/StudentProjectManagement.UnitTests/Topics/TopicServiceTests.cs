@@ -41,6 +41,10 @@ public sealed class TopicServiceTests
         context.Users.Add(supervisorUser);
         await context.SaveChangesAsync();
 
+        var category = new Category { Name = "Artificial Intelligence" };
+        context.Categories.Add(category);
+        await context.SaveChangesAsync();
+
         var service = new TopicService(context, mockUserService.Object);
         var request = new CreateTopicRequest
         {
@@ -48,7 +52,8 @@ public sealed class TopicServiceTests
             Description = "A comprehensive smart city traffic optimization system using AI.",
             Major = "Computer Science",
             Domain = "Artificial Intelligence",
-            MaxSlots = 3
+            MaxSlots = 3,
+            CategoryIds = new List<Guid> { category.Id }
         };
 
         // Act
