@@ -50,7 +50,7 @@ public sealed class DefenseScheduleController : BaseApiController
     }
 
     [HttpDelete("committees/{id:guid}")]
-    [Authorize(Roles = "Lecturer,Admin")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> DeleteCommittee(Guid id, CancellationToken cancellationToken)
     {
         return await ExecuteAsync(
@@ -59,7 +59,7 @@ public sealed class DefenseScheduleController : BaseApiController
     }
 
     [HttpPost("committees/{id:guid}/members")]
-    [Authorize(Roles = "Lecturer,Admin")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> AddMember(
         Guid id,
         [FromBody] AddCommitteeMemberRequest request,
@@ -72,7 +72,7 @@ public sealed class DefenseScheduleController : BaseApiController
     }
 
     [HttpDelete("committees/{committeeId:guid}/members/{memberId:guid}")]
-    [Authorize(Roles = "Lecturer,Admin")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> RemoveMember(
         Guid committeeId,
         Guid memberId,
@@ -84,7 +84,7 @@ public sealed class DefenseScheduleController : BaseApiController
     }
 
     [HttpPost("committees/{id:guid}/slots")]
-    [Authorize(Roles = "Lecturer,Admin")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> AssignSlot(
         Guid id,
         [FromBody] AssignDefenseSlotRequest request,
@@ -97,7 +97,7 @@ public sealed class DefenseScheduleController : BaseApiController
     }
 
     [HttpPut("slots/{slotId:guid}/status")]
-    [Authorize(Roles = "Lecturer,Admin")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> UpdateSlotStatus(
         Guid slotId,
         [FromBody] UpdateDefenseSlotStatusRequest request,
