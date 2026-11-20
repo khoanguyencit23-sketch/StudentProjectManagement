@@ -406,6 +406,7 @@ public sealed class GradingService : IGradingService
 
         var grade = await _context.Grades
             .Include(g => g.Details).ThenInclude(d => d.Criteria)
+            .Include(g => g.Student)
             .Include(g => g.TopicRegistration).ThenInclude(r => r!.Student)
             .Include(g => g.TopicRegistration).ThenInclude(r => r!.Topic)
             .Include(g => g.Grader)
