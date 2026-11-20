@@ -30,4 +30,6 @@ public interface ITopicService
     Task<TopicRegistrationDto> ReviewRegistrationAsync(Guid topicId, Guid registrationId, ReviewRegistrationRequest request, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyCollection<CategoryDto>> GetCategoriesAsync(CancellationToken cancellationToken = default);
+
+    Task UpdateCategoryStatusAsync(Guid categoryId, bool isActive, CancellationToken cancellationToken = default);
 }
