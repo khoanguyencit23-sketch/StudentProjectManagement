@@ -22,5 +22,8 @@ public sealed class CreateTopicRequest
     [Range(1, 100, ErrorMessage = "MaxSlots must be between 1 and 100.")]
     public int MaxSlots { get; set; } = 1;
 
+    /// <summary>Lecturer selected by Admin as the official topic supervisor.</summary>
+    public Guid SupervisorId { get; set; }
+
     public List<Guid> CategoryIds { get; set; } = new();
 }
