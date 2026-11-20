@@ -229,7 +229,7 @@ public sealed class GradingBusinessRuleTests
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
         var seed = await SeedAsync(db);
         var supervisor = new GradingService(db, MockUser(seed.SupervisorId, "Lecturer"));
-        await supervisor.CreateGradeAsync(ManualRequest(seed.RegistrationId, 8.5));
+        await supervisor.CreateGradeAsync(ManualRequest(seed.RegistrationId, 85));
 
         var student = new GradingService(db, MockUser(seed.StudentId, "Student"));
 
@@ -248,7 +248,7 @@ public sealed class GradingBusinessRuleTests
         var chairman = new GradingService(db, MockUser(seed.ChairmanId, "Lecturer"));
         var reviewer = new GradingService(db, MockUser(seed.ReviewerId, "Lecturer"));
 
-        var supervisorGrade = await supervisor.CreateGradeAsync(ManualRequest(seed.RegistrationId, 8));
+        var supervisorGrade = await supervisor.CreateGradeAsync(ManualRequest(seed.RegistrationId, 80));
         var chairmanGrade = await chairman.CreateGradeAsync(ManualRequest(seed.RegistrationId, 9));
         var reviewerGrade = await reviewer.CreateGradeAsync(ManualRequest(seed.RegistrationId, 10));
         await admin.LockGradeAsync(supervisorGrade.Id);
@@ -264,6 +264,28 @@ public sealed class GradingBusinessRuleTests
         Assert.Equal("Pass", result.ResultStatus);
     }
 
+    [Fact]
+    public async Task GetFinalGradeByRegistrationAsync_ShouldFailWhenAverageIsExactlyForty()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db);
+        var admin = new GradingService(db, MockUser(Guid.NewGuid(), "Admin"));
+        var supervisor = new GradingService(db, MockUser(seed.SupervisorId, "Lecturer"));
+        var chairman = new GradingService(db, MockUser(seed.ChairmanId, "Lecturer"));
+        var reviewer = new GradingService(db, MockUser(seed.ReviewerId, "Lecturer"));
+        var grades = new[]
+        {
+            await supervisor.CreateGradeAsync(ManualRequest(seed.RegistrationId, 40)),
+            await chairman.CreateGradeAsync(ManualRequest(seed.RegistrationId, 40)),
+            await reviewer.CreateGradeAsync(ManualRequest(seed.RegistrationId, 40))
+        };
+        foreach (var grade in grades) await admin.LockGradeAsync(grade.Id);
+
+        var result = await admin.GetFinalGradeByRegistrationAsync(seed.RegistrationId);
+        Assert.Equal(40, result.FinalScore);
+        Assert.False(result.IsPassed);
+        Assert.Equal("Fail", result.ResultStatus);
+    }
     [Fact]
     public async Task GetFinalGradeByRegistrationAsync_ShouldDenyStudentWhoDoesNotOwnRegistration()
     {
@@ -311,8 +333,8 @@ public sealed class GradingBusinessRuleTests
         var supervisorService = new GradingService(db, MockUser(seed.SupervisorId, "Lecturer"));
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            supervisorService.UpdateGradeAsync(grade.Id, new UpdateGradeRequest { ManualTotalScore = 9 }));
-        Assert.Equal(8, (await db.Grades.AsNoTracking().SingleAsync(x => x.Id == grade.Id)).TotalScore);
+            supervisorService.UpdateGradeAsync(grade.Id, new UpdateGradeRequest { ManualTotalScore = 90 }));
+        Assert.Equal(80, (await db.Grades.AsNoTracking().SingleAsync(x => x.Id == grade.Id)).TotalScore);
     }
 
     [Fact]
