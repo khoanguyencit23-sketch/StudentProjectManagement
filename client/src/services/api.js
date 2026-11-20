@@ -181,9 +181,9 @@ export const defenseApi = {
 
 // ==================== STATISTICS API ====================
 export const statsApi = {
-    getDashboardStats: () => api.get("/api/v1/Statistics/dashboard"),
-    getTopicSummaries: () => api.get("/api/v1/Statistics/topics-summary"),
-    downloadPdfReport: () => api.get("/api/v1/Statistics/report/pdf", { responseType: "blob" }),
+    getDashboardStats: (params) => api.get("/api/v1/Statistics/dashboard", { params }),
+    getTopicSummaries: (params) => api.get("/api/v1/Statistics/topics-summary", { params }),
+    downloadPdfReport: (params) => api.get("/api/v1/Statistics/report/pdf", { params, responseType: "blob" }),
 };
 
 // ==================== DEPARTMENT API ====================
