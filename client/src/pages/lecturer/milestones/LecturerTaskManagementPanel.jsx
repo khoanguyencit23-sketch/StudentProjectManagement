@@ -3,6 +3,30 @@ import { progressApi, topicApi } from "../../../services/api";
 import "./TaskProgressPanel.css";
 
 const unwrap = (response) => response?.data?.data ?? response?.data ?? null;
+
+const unwrapCollection = (response) => {
+    const payload = unwrap(response);
+    if (Array.isArray(payload)) return payload;
+    if (Array.isArray(payload?.items)) return payload.items;
+    if (Array.isArray(payload?.registrations)) return payload.registrations;
+    if (Array.isArray(payload?.data)) return payload.data;
+    return [];
+};
+
+const normalizeRegistration = (item) => ({
+    studentId: item.studentId ?? item.StudentId ?? item.student?.id ?? item.Student?.Id ?? "",
+    studentName: item.studentName ?? item.StudentName ?? item.student?.fullName ?? item.Student?.FullName ?? item.fullName ?? item.FullName ?? "",
+    studentEmail: item.studentEmail ?? item.StudentEmail ?? item.student?.email ?? item.Student?.Email ?? "",
+    status: item.status ?? item.Status
+});
+
+const isApprovedRegistration = (registration) => {
+    const status = registration.status;
+    return status === 1 || String(status).trim().toLowerCase() === "approved";
+};
+
+const normalizeId = (value) => String(value ?? "").trim().toLowerCase();
+
 const statusLabel = (status) => ({
     0: "To do", 1: "In progress", 2: "Submitted for review",
     3: "Revision required", 4: "Completed", 5: "Blocked", 6: "Overdue",
@@ -13,6 +37,7 @@ const statusLabel = (status) => ({
 export default function LecturerTaskManagementPanel({ topicId, milestones = [] }) {
     const [progress, setProgress] = useState(null);
     const [students, setStudents] = useState([]);
+    const [registrationCounts, setRegistrationCounts] = useState({ approved: 0, pending: 0, rejected: 0 });
     const [milestoneId, setMilestoneId] = useState("");
     const [title, setTitle] = useState("");
     const [description, setDescription] = useState("");
@@ -34,18 +59,54 @@ export default function LecturerTaskManagementPanel({ topicId, milestones = [] }
         setLoading(true);
         setError("");
         try {
-            const [progressResponse, registrationResponse] = await Promise.all([
+            // Load the task progress and topic registrations independently.
+            // A failure in one endpoint must not prevent the other result from rendering.
+            const [progressResult, registrationResult] = await Promise.allSettled([
                 progressApi.getProjectProgress(topicId),
                 topicApi.getRegistrations(topicId),
             ]);
-            setProgress(unwrap(progressResponse));
-            const registrations = unwrap(registrationResponse) ?? [];
-            const approvedStudents = registrations.filter((item) => item.status === 1 || item.status === "Approved");
-            setStudents(approvedStudents);
-            setAssigneeIds((current) => current.filter((id) => approvedStudents.some((student) => student.studentId === id)));
-            setMainAssigneeId((current) => approvedStudents.some((student) => student.studentId === current) ? current : "");
-        } catch (requestError) {
-            setError(requestError.response?.data?.message || "Unable to load project tasks.");
+
+            const loadErrors = [];
+
+            if (progressResult.status === "fulfilled") {
+                setProgress(unwrap(progressResult.value));
+            } else {
+                setProgress(null);
+                loadErrors.push(
+                    progressResult.reason?.response?.data?.message ||
+                    "Unable to load project task progress."
+                );
+            }
+
+            if (registrationResult.status === "fulfilled") {
+                const registrations = unwrapCollection(registrationResult.value)
+                    .map(normalizeRegistration)
+                    .filter((item) => item.studentId);
+
+                const approvedStudents = registrations.filter(isApprovedRegistration);
+                setStudents(approvedStudents);
+                setRegistrationCounts({
+                    approved: approvedStudents.length,
+                    pending: registrations.filter((item) => String(item.status).trim().toLowerCase() === "pending" || item.status === 0).length,
+                    rejected: registrations.filter((item) => String(item.status).trim().toLowerCase() === "rejected" || item.status === 2).length,
+                });
+
+                setAssigneeIds((current) =>
+                    current.filter((id) => approvedStudents.some((student) => normalizeId(student.studentId) === normalizeId(id)))
+                );
+                setMainAssigneeId((current) =>
+                    approvedStudents.some((student) => normalizeId(student.studentId) === normalizeId(current)) ? current : ""
+                );
+            } else {
+                setStudents([]);
+                setRegistrationCounts({ approved: 0, pending: 0, rejected: 0 });
+                loadErrors.push(
+                    registrationResult.reason?.response?.data?.message ||
+                    "Unable to load approved students for this topic."
+                );
+            }
+
+            setError(loadErrors.join(" "));
         } finally {
             setLoading(false);
         }
@@ -134,15 +195,23 @@ export default function LecturerTaskManagementPanel({ topicId, milestones = [] }
                 </label>
                 <label style={{ display: "grid", gap: 5, fontSize: 12, color: "#475569" }}>
                     Approved students (select multiple)
-                    <select multiple value={assigneeIds} onChange={(event) => { const selected = Array.from(event.target.selectedOptions, (option) => option.value); setAssigneeIds(selected); setMainAssigneeId((current) => selected.includes(current) ? current : (selected[0] || "")); }}>
-                        {students.map((student) => <option key={student.studentId} value={student.studentId}>{student.studentName}</option>)}
+                    <select multiple value={assigneeIds} disabled={loading || students.length === 0} onChange={(event) => { const selected = Array.from(event.target.selectedOptions, (option) => option.value); setAssigneeIds(selected); setMainAssigneeId((current) => selected.some((id) => normalizeId(id) === normalizeId(current)) ? current : (selected[0] || "")); }}>
+                        {students.length === 0
+                            ? <option value="" disabled>No approved students found for this topic</option>
+                            : students.map((student) => <option key={student.studentId} value={student.studentId}>{student.studentName || student.studentEmail || student.studentId}</option>)}
                     </select>
+                    {students.length === 0 && !loading && (
+                        <small style={{ color: "#b45309", lineHeight: 1.5 }}>
+                            No student has an Approved registration for this Topic. Check Topic → Applications and approve a registration first.
+                            {registrationCounts.pending > 0 ? ` ${registrationCounts.pending} registration(s) are still pending.` : ""}
+                        </small>
+                    )}
                 </label>
                 <label style={{ display: "grid", gap: 5, fontSize: 12, color: "#475569" }}>
                     Main assignee
                     <select value={mainAssigneeId} onChange={(event) => setMainAssigneeId(event.target.value)} required>
                         <option value="">Select main assignee</option>
-                        {students.filter((student) => assigneeIds.includes(student.studentId)).map((student) => <option key={student.studentId} value={student.studentId}>{student.studentName}</option>)}
+                        {students.filter((student) => assigneeIds.some((id) => normalizeId(id) === normalizeId(student.studentId))).map((student) => <option key={student.studentId} value={student.studentId}>{student.studentName || student.studentEmail || student.studentId}</option>)}
                     </select>
                 </label>
                 <label style={{ display: "grid", gap: 5, fontSize: 12, color: "#475569", gridColumn: "1 / -1" }}>
@@ -150,7 +219,11 @@ export default function LecturerTaskManagementPanel({ topicId, milestones = [] }
                     <textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} rows={2} style={{ border: "1px solid #cbd5e1", borderRadius: 7, padding: 9 }} />
                 </label>
                 <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                    <span style={{ fontSize: 12, color: "#64748b" }}>Select project members, then choose exactly one main assignee.</span>
+                    <span style={{ fontSize: 12, color: "#64748b" }}>
+                        {students.length > 0
+                            ? `${registrationCounts.approved} approved student(s) available. Select members and choose exactly one main assignee.`
+                            : "Task assignment is disabled until at least one student is approved for this Topic."}
+                    </span>
                     <button type="submit" disabled={saving || !milestones.length || !students.length} style={{ border: 0, borderRadius: 7, padding: "9px 14px", background: "#1d4ed8", color: "#fff", cursor: "pointer" }}>{saving ? "Creating..." : "Create task"}</button>
                 </div>
             </form>
