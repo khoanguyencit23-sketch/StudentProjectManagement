@@ -110,6 +110,31 @@ public sealed class ProgressServiceBusinessRuleTests
     }
 
     [Fact]
+    public async Task CreateTaskAsync_ShouldRejectWhenMultipleMainAssigneesAreSelected()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db, Now.AddDays(3));
+        var secondStudentId = Guid.NewGuid();
+        db.Users.Add(new User { Id = secondStudentId, FullName = "Student B", Email = "b@spm.local" });
+        db.TopicRegistrations.Add(new TopicRegistration
+        {
+            TopicId = seed.TopicId,
+            StudentId = secondStudentId,
+            ProposalUrl = "https://github.com/b/c",
+            Status = RegistrationStatus.Approved
+        });
+        await db.SaveChangesAsync();
+
+        var service = new ProgressService(db, MockUser(seed.SupervisorId, "Lecturer"), new FixedTimeProvider(Now));
+        var request = ValidCreateRequest(seed.StudentId);
+        request.Assignees.Add(new TaskAssigneeRequest { StudentId = secondStudentId, IsMainAssignee = true });
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.CreateTaskAsync(seed.MilestoneId, request, CancellationToken.None));
+        Assert.Empty(await db.ProjectTasks.ToListAsync());
+    }
+
+    [Fact]
     public async Task CreateTaskAsync_ShouldRejectWhenNoPrimaryAssigneeIsSelected()
     {
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
@@ -306,6 +331,25 @@ public sealed class ProgressServiceBusinessRuleTests
     }
 
     [Fact]
+    public async Task ReviewTaskAsync_ShouldPersistRevisionCommentAsFeedback()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db, Now.AddDays(3));
+        var task = await AddTaskAsync(db, seed, ProgressTaskStatus.SubmittedForReview, 100);
+        var service = new ProgressService(db, MockUser(seed.SupervisorId, "Lecturer"), new FixedTimeProvider(Now));
+
+        await service.ReviewTaskAsync(task.Id, new ReviewTaskRequest
+        {
+            Approve = false,
+            Comment = "Please improve the test coverage."
+        }, CancellationToken.None);
+
+        var feedback = await db.TaskFeedbacks.SingleAsync(x => x.TaskId == task.Id);
+        Assert.Equal(seed.SupervisorId, feedback.AuthorId);
+        Assert.Equal("Please improve the test coverage.", feedback.Content);
+    }
+
+    [Fact]
     public async Task ReviewTaskAsync_ShouldCompleteSubmittedTask_WhenSupervisorApproves()
     {
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
@@ -350,6 +394,22 @@ public sealed class ProgressServiceBusinessRuleTests
 
         var completedMilestone = await db.Milestones.AsNoTracking().SingleAsync(x => x.Id == seed.MilestoneId);
         Assert.Equal(MilestoneProgressStatus.Completed, completedMilestone.Status);
+    }
+
+    [Fact]
+    public async Task GetProgressAsync_ShouldPreserveSubmittedForReviewStatus_WhenTaskIsOverdue()
+    {
+        await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
+        var seed = await SeedAsync(db, Now.AddDays(-1));
+        var task = await AddTaskAsync(db, seed, ProgressTaskStatus.SubmittedForReview, 100);
+        var service = new ProgressService(db, MockUser(seed.SupervisorId, "Lecturer"), new FixedTimeProvider(Now));
+
+        var result = await service.GetProgressAsync(seed.TopicId, CancellationToken.None);
+        var returnedTask = Assert.Single(result.Milestones.Single().Tasks);
+
+        Assert.Equal(task.Id, returnedTask.Id);
+        Assert.Equal(ProgressTaskStatus.SubmittedForReview, returnedTask.Status);
+        Assert.True(returnedTask.IsOverdue);
     }
 
     [Fact]
