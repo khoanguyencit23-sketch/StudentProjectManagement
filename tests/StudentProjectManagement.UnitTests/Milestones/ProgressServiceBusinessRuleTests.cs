@@ -402,6 +402,11 @@ public sealed class ProgressServiceBusinessRuleTests
         await using var db = CreateDbContext(MockUser(Guid.NewGuid(), "Admin"));
         var seed = await SeedAsync(db, Now.AddDays(-1));
         var task = await AddTaskAsync(db, seed, ProgressTaskStatus.SubmittedForReview, 100);
+        // The helper defaults task deadlines to five days in the future.
+        // Move this task deadline into the past to test overdue behavior specifically.
+        task.Deadline = Now.AddDays(-1);
+        await db.SaveChangesAsync();
+
         var service = new ProgressService(db, MockUser(seed.SupervisorId, "Lecturer"), new FixedTimeProvider(Now));
 
         var result = await service.GetProgressAsync(seed.TopicId, CancellationToken.None);
