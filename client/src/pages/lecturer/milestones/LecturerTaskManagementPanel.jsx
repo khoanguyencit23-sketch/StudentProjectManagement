@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { progressApi, topicApi } from "../../../services/api";
+import "./TaskProgressPanel.css";
 
 const unwrap = (response) => response?.data?.data ?? response?.data ?? null;
 const statusLabel = (status) => ({
@@ -17,6 +18,7 @@ export default function LecturerTaskManagementPanel({ topicId, milestones = [] }
     const [description, setDescription] = useState("");
     const [deadline, setDeadline] = useState("");
     const [assigneeIds, setAssigneeIds] = useState([]);
+    const [mainAssigneeId, setMainAssigneeId] = useState("");
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [busyTaskId, setBusyTaskId] = useState("");
@@ -38,7 +40,10 @@ export default function LecturerTaskManagementPanel({ topicId, milestones = [] }
             ]);
             setProgress(unwrap(progressResponse));
             const registrations = unwrap(registrationResponse) ?? [];
-            setStudents(registrations.filter((item) => item.status === 1 || item.status === "Approved"));
+            const approvedStudents = registrations.filter((item) => item.status === 1 || item.status === "Approved");
+            setStudents(approvedStudents);
+            setAssigneeIds((current) => current.filter((id) => approvedStudents.some((student) => student.studentId === id)));
+            setMainAssigneeId((current) => approvedStudents.some((student) => student.studentId === current) ? current : "");
         } catch (requestError) {
             setError(requestError.response?.data?.message || "Unable to load project tasks.");
         } finally {
@@ -58,16 +63,18 @@ export default function LecturerTaskManagementPanel({ topicId, milestones = [] }
         try {
             if (!milestoneId) throw new Error("Create a milestone before adding tasks.");
             if (assigneeIds.length === 0) throw new Error("Select at least one approved project member.");
+            if (!mainAssigneeId || !assigneeIds.includes(mainAssigneeId)) throw new Error("Choose one main assignee from the selected members.");
             await progressApi.createTask(milestoneId, {
                 title: title.trim(),
                 description: description.trim() || null,
                 deadline: new Date(deadline).toISOString(),
-                assignees: assigneeIds.map((studentId, index) => ({ studentId, isMainAssignee: index === 0 })),
+                assignees: assigneeIds.map((studentId) => ({ studentId, isMainAssignee: studentId === mainAssigneeId })),
             });
             setTitle("");
             setDescription("");
             setDeadline("");
             setAssigneeIds([]);
+            setMainAssigneeId("");
             setMessage("Task created and assigned.");
             await loadData();
         } catch (requestError) {
@@ -97,8 +104,8 @@ export default function LecturerTaskManagementPanel({ topicId, milestones = [] }
     const tasks = progress?.milestones ?? [];
 
     return (
-        <section style={{ marginTop: 24, background: "#fff", border: "1px solid #e2e8f0", borderRadius: 12, padding: 20 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+        <section className="task-progress-panel">
+            <div className="task-progress-panel__header">
                 <div>
                     <h2 style={{ margin: 0, color: "#0f172a", fontSize: 20 }}>Task & Progress Management</h2>
                     <p style={{ margin: "6px 0 0", color: "#64748b", fontSize: 13 }}>Assign work to approved team members, monitor progress and review submitted tasks.</p>
@@ -109,7 +116,7 @@ export default function LecturerTaskManagementPanel({ topicId, milestones = [] }
             {error && <p role="alert" style={{ color: "#b91c1c" }}>{error}</p>}
             {message && <p role="status" style={{ color: "#047857" }}>{message}</p>}
 
-            <form onSubmit={handleCreateTask} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10, padding: 14, background: "#f8fafc", borderRadius: 10, marginTop: 14 }}>
+            <form onSubmit={handleCreateTask} className="task-progress-panel__form">
                 <label style={{ display: "grid", gap: 5, fontSize: 12, color: "#475569" }}>
                     Milestone
                     <select value={milestoneId} onChange={(event) => setMilestoneId(event.target.value)} required style={{ border: "1px solid #cbd5e1", borderRadius: 7, padding: 9, background: "#fff" }}>
@@ -127,8 +134,15 @@ export default function LecturerTaskManagementPanel({ topicId, milestones = [] }
                 </label>
                 <label style={{ display: "grid", gap: 5, fontSize: 12, color: "#475569" }}>
                     Approved students (select multiple)
-                    <select multiple value={assigneeIds} onChange={(event) => setAssigneeIds(Array.from(event.target.selectedOptions, (option) => option.value))} style={{ minHeight: 88, border: "1px solid #cbd5e1", borderRadius: 7, padding: 6, background: "#fff" }}>
+                    <select multiple value={assigneeIds} onChange={(event) => { const selected = Array.from(event.target.selectedOptions, (option) => option.value); setAssigneeIds(selected); setMainAssigneeId((current) => selected.includes(current) ? current : (selected[0] || "")); }}>
                         {students.map((student) => <option key={student.studentId} value={student.studentId}>{student.studentName}</option>)}
+                    </select>
+                </label>
+                <label style={{ display: "grid", gap: 5, fontSize: 12, color: "#475569" }}>
+                    Main assignee
+                    <select value={mainAssigneeId} onChange={(event) => setMainAssigneeId(event.target.value)} required>
+                        <option value="">Select main assignee</option>
+                        {students.filter((student) => assigneeIds.includes(student.studentId)).map((student) => <option key={student.studentId} value={student.studentId}>{student.studentName}</option>)}
                     </select>
                 </label>
                 <label style={{ display: "grid", gap: 5, fontSize: 12, color: "#475569", gridColumn: "1 / -1" }}>
@@ -136,7 +150,7 @@ export default function LecturerTaskManagementPanel({ topicId, milestones = [] }
                     <textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} rows={2} style={{ border: "1px solid #cbd5e1", borderRadius: 7, padding: 9 }} />
                 </label>
                 <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                    <span style={{ fontSize: 12, color: "#64748b" }}>The first selected student is set as the main assignee.</span>
+                    <span style={{ fontSize: 12, color: "#64748b" }}>Select project members, then choose exactly one main assignee.</span>
                     <button type="submit" disabled={saving || !milestones.length || !students.length} style={{ border: 0, borderRadius: 7, padding: "9px 14px", background: "#1d4ed8", color: "#fff", cursor: "pointer" }}>{saving ? "Creating..." : "Create task"}</button>
                 </div>
             </form>
@@ -146,12 +160,12 @@ export default function LecturerTaskManagementPanel({ topicId, milestones = [] }
             ) : (
                 <div style={{ display: "grid", gap: 14, marginTop: 16 }}>
                     {tasks.map((milestone) => (
-                        <div key={milestone.id}>
+                        <div key={milestone.id} className="task-progress-panel__group">
                             <h3 style={{ color: "#0f172a", fontSize: 15, margin: "4px 0 8px" }}>{milestone.title} · {milestone.completionPercent ?? 0}%</h3>
                             {(milestone.tasks ?? []).length === 0 ? <p style={{ color: "#94a3b8", fontSize: 13 }}>No tasks in this milestone.</p> : (
                                 <div style={{ display: "grid", gap: 8 }}>
                                     {milestone.tasks.map((task) => (
-                                        <article key={task.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", border: "1px solid #e2e8f0", borderRadius: 9, padding: 12 }}>
+                                        <article key={task.id} className="task-progress-panel__task" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
                                             <div>
                                                 <strong style={{ color: "#0f172a" }}>{task.title}</strong>
                                                 <div style={{ color: "#64748b", fontSize: 12, marginTop: 4 }}>{statusLabel(task.status)} · {task.completionPercent}% · {task.assignees?.map((x) => x.studentName).join(", ")}</div>
