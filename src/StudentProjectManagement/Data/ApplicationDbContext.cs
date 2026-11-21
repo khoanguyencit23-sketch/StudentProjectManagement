@@ -28,8 +28,14 @@ public sealed class ApplicationDbContext : DbContext
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
 
     public DbSet<Topic> Topics => Set<Topic>();
+    public DbSet<Category> Categories => Set<Category>();
+    public DbSet<TopicCategory> TopicCategories => Set<TopicCategory>();
     public DbSet<TopicRegistration> TopicRegistrations => Set<TopicRegistration>();
     public DbSet<Milestone> Milestones => Set<Milestone>();
+    public DbSet<ProjectTask> ProjectTasks => Set<ProjectTask>();
+    public DbSet<TaskAssignee> TaskAssignees => Set<TaskAssignee>();
+    public DbSet<ProgressHistory> ProgressHistories => Set<ProgressHistory>();
+    public DbSet<TaskFeedback> TaskFeedbacks => Set<TaskFeedback>();
     public DbSet<Submission> Submissions => Set<Submission>();
     public DbSet<Grade> Grades => Set<Grade>();
     public DbSet<EvaluationCriteria> EvaluationCriteria => Set<EvaluationCriteria>();

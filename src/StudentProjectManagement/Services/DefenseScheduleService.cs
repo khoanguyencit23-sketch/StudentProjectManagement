@@ -51,6 +51,10 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
         CancellationToken cancellationToken = default)
     {
         EnsureCanManage();
+        if (request.DefenseDate <= DateTimeOffset.UtcNow)
+            throw new ArgumentException("Defense date must be in the future.");
+        if (request.Members.Select(x => x.LecturerId).Distinct().Count() != request.Members.Count)
+            throw new ArgumentException("A lecturer can only be added once to a committee.");
 
         var committee = new DefenseCommittee
         {
@@ -70,7 +74,7 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
                     ?? throw new KeyNotFoundException($"Lecturer with ID '{m.LecturerId}' not found.");
 
                 var isLecturer = lecturer.UserRoles.Any(ur => ur.Role.Name == nameof(UserRole.Lecturer) || ur.Role.Name == nameof(UserRole.Admin));
-                if (!isLecturer)
+                if (!isLecturer || lecturer.AccountStatus != AccountStatus.Active || lecturer.ApprovalStatus != ApprovalStatus.Approved || lecturer.EmailVerificationStatus != EmailVerificationStatus.Verified)
                 {
                     throw new InvalidOperationException($"User '{lecturer.FullName}' does not have the Lecturer role and cannot be added to a committee.");
                 }
@@ -124,7 +128,7 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
             ?? throw new KeyNotFoundException($"Lecturer with ID '{request.LecturerId}' was not found.");
 
         var isLecturer = lecturer.UserRoles.Any(ur => ur.Role.Name == nameof(UserRole.Lecturer) || ur.Role.Name == nameof(UserRole.Admin));
-        if (!isLecturer)
+        if (!isLecturer || lecturer.AccountStatus != AccountStatus.Active || lecturer.ApprovalStatus != ApprovalStatus.Approved || lecturer.EmailVerificationStatus != EmailVerificationStatus.Verified)
         {
             throw new InvalidOperationException($"User '{lecturer.FullName}' does not have the Lecturer role and cannot be added to a committee.");
         }
@@ -177,6 +181,11 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
             .FirstOrDefaultAsync(c => c.Id == committeeId, cancellationToken)
             ?? throw new KeyNotFoundException($"Defense committee with ID '{committeeId}' was not found.");
 
+        if (request.ScheduledTime <= DateTimeOffset.UtcNow)
+            throw new ArgumentException("Defense slot must be scheduled in the future.");
+        if (request.ScheduledTime.UtcDateTime.Date != committee.DefenseDate.UtcDateTime.Date)
+            throw new ArgumentException("Defense slot must be scheduled on the committee's defense date.");
+
         var registration = await _context.TopicRegistrations
             .Include(r => r.Student)
             .Include(r => r.Topic)
@@ -188,7 +197,7 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
 
         // 1. Kiểm tra đăng ký đã được xếp lịch bảo vệ đang hoạt động chưa
         var alreadyScheduled = await _context.DefenseSlots
-            .AnyAsync(s => s.TopicRegistrationId == request.TopicRegistrationId && s.Status != "Cancelled", cancellationToken);
+            .AnyAsync(s => s.TopicRegistrationId == request.TopicRegistrationId && s.Status.ToUpper() != "CANCELLED", cancellationToken);
         if (alreadyScheduled)
             throw new InvalidOperationException("This topic registration already has an active defense schedule.");
 
@@ -198,7 +207,7 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
             var roomConflict = await _context.DefenseSlots
                 .AnyAsync(s => s.Room != null && s.Room.ToLower() == request.Room.Trim().ToLower()
                             && s.ScheduledTime == request.ScheduledTime
-                            && s.Status != "Cancelled", cancellationToken);
+                            && s.Status.ToUpper() != "CANCELLED", cancellationToken);
             if (roomConflict)
                 throw new InvalidOperationException($"Room '{request.Room.Trim()}' is already booked for another defense at {request.ScheduledTime:HH:mm dd/MM/yyyy}.");
         }
@@ -207,7 +216,7 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
         var committeeConflict = await _context.DefenseSlots
             .AnyAsync(s => s.CommitteeId == committeeId
                         && s.ScheduledTime == request.ScheduledTime
-                        && s.Status != "Cancelled", cancellationToken);
+                        && s.Status.ToUpper() != "CANCELLED", cancellationToken);
         if (committeeConflict)
             throw new InvalidOperationException($"This committee already has a defense scheduled at {request.ScheduledTime:HH:mm dd/MM/yyyy}.");
 
@@ -217,7 +226,7 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
             .AnyAsync(s => s.TopicRegistration != null
                         && s.TopicRegistration.StudentId == registration.StudentId
                         && s.ScheduledTime == request.ScheduledTime
-                        && s.Status != "Cancelled", cancellationToken);
+                        && s.Status.ToUpper() != "CANCELLED", cancellationToken);
         if (studentConflict)
             throw new InvalidOperationException($"Student '{registration.Student?.FullName}' is already scheduled for another defense at {request.ScheduledTime:HH:mm dd/MM/yyyy}.");
 
@@ -259,7 +268,17 @@ public sealed class DefenseScheduleService : IDefenseScheduleService
             .FirstOrDefaultAsync(s => s.Id == slotId, cancellationToken)
             ?? throw new KeyNotFoundException($"Defense slot '{slotId}' was not found.");
 
-        slot.Status = request.Status.Trim();
+        var requestedStatus = request.Status.Trim();
+        var allowedStatuses = new[] { "Scheduled", "Completed", "Cancelled" };
+        var canonicalStatus = allowedStatuses.FirstOrDefault(
+            status => string.Equals(status, requestedStatus, StringComparison.OrdinalIgnoreCase));
+        if (canonicalStatus is null)
+            throw new ArgumentException("Status must be Scheduled, Completed or Cancelled.");
+        if (!string.Equals(slot.Status, "Scheduled", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(slot.Status, canonicalStatus, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Completed or cancelled defense slots are terminal; create a new slot to reschedule.");
+
+        slot.Status = canonicalStatus;
         await _context.SaveChangesAsync(cancellationToken);
 
         return new DefenseSlotDto

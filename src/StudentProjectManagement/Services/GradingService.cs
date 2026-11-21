@@ -38,6 +38,7 @@ public sealed class GradingService : IGradingService
         CancellationToken cancellationToken = default)
     {
         EnsureCanManageGrading();
+        ValidateCriteriaRequest(request);
 
         var criteria = new EvaluationCriteria
         {
@@ -58,6 +59,7 @@ public sealed class GradingService : IGradingService
         CancellationToken cancellationToken = default)
     {
         EnsureCanManageGrading();
+        ValidateCriteriaRequest(request);
 
         var criteria = await _context.EvaluationCriteria
             .FirstOrDefaultAsync(c => c.Id == id, cancellationToken)
@@ -106,10 +108,10 @@ public sealed class GradingService : IGradingService
 
         var currentUserId = _currentUserService.UserId;
         var isSupervisor = grade.TopicRegistration?.Topic?.SupervisorId == currentUserId;
-        var isStudentOwner = grade.TopicRegistration?.StudentId == currentUserId;
         var isGrader = grade.GradedBy == currentUserId;
 
-        if (!IsAdmin && !isSupervisor && !isStudentOwner && !isGrader)
+        // Students must use the final-grade endpoint; this endpoint returns evaluator-level details.
+        if (!IsAdmin && !isSupervisor && !isGrader)
         {
             var isCouncilMember = await _context.DefenseSlots
                 .AnyAsync(s => s.TopicRegistrationId == topicRegistrationId &&
@@ -162,6 +164,59 @@ public sealed class GradingService : IGradingService
         return grades.Select(MapGradeToDto).ToList();
     }
 
+    public async Task<FinalGradeSummaryDto> GetFinalGradeByRegistrationAsync(
+        Guid topicRegistrationId,
+        CancellationToken cancellationToken = default)
+    {
+        var registration = await _context.TopicRegistrations
+            .Include(r => r.Student)
+            .Include(r => r.Topic)
+            .FirstOrDefaultAsync(r => r.Id == topicRegistrationId, cancellationToken)
+            ?? throw new KeyNotFoundException($"TopicRegistration '{topicRegistrationId}' was not found.");
+
+        var currentUserId = _currentUserService.UserId;
+        var isStudentOwner = registration.StudentId == currentUserId;
+        var isSupervisor = registration.Topic?.SupervisorId == currentUserId;
+        var isAdmin = IsAdmin;
+        var isCouncilMember = await _context.DefenseSlots
+            .AnyAsync(s => s.TopicRegistrationId == topicRegistrationId &&
+                           s.Committee != null &&
+                           s.Committee.Members.Any(m => m.LecturerId == currentUserId),
+                      cancellationToken);
+
+        if (!isAdmin && !isStudentOwner && !isSupervisor && !isCouncilMember)
+            throw new UnauthorizedAccessException("You do not have permission to view the final grade.");
+
+        var grades = await _context.Grades
+            .Include(g => g.Grader)
+            .AsNoTracking()
+            .Where(g => g.TopicRegistrationId == topicRegistrationId && g.IsLocked)
+            .ToListAsync(cancellationToken);
+
+        var supervisorGrade = grades.FirstOrDefault(g =>
+            g.GradedBy == registration.Topic!.SupervisorId &&
+            string.Equals(g.EvaluationType, "Supervisor", StringComparison.OrdinalIgnoreCase));
+        var chairmanGrade = grades.FirstOrDefault(g =>
+            string.Equals(g.EvaluationType, "Chairman", StringComparison.OrdinalIgnoreCase));
+        var reviewerGrade = grades.FirstOrDefault(g =>
+            string.Equals(g.EvaluationType, "Reviewer", StringComparison.OrdinalIgnoreCase));
+
+        var hasAllGrades = supervisorGrade != null && chairmanGrade != null && reviewerGrade != null;
+        return new FinalGradeSummaryDto
+        {
+            TopicRegistrationId = topicRegistrationId,
+            StudentName = registration.Student?.FullName ?? string.Empty,
+            TopicTitle = registration.Topic?.Title ?? string.Empty,
+            IsComplete = hasAllGrades,
+            ChairmanScore = chairmanGrade?.TotalScore,
+            ReviewerScore = reviewerGrade?.TotalScore,
+            SupervisorScore = supervisorGrade?.TotalScore,
+            FinalScore = hasAllGrades
+                ? Math.Round((supervisorGrade!.TotalScore + chairmanGrade!.TotalScore + reviewerGrade!.TotalScore) / 3d, 2)
+                : null
+        };
+    }
+
     public async Task<GradeDto> CreateGradeAsync(
         CreateGradeRequest request,
         CancellationToken cancellationToken = default)
@@ -209,18 +264,27 @@ public sealed class GradingService : IGradingService
         if (existingGrade)
             throw new InvalidOperationException("This evaluator has already submitted a grade for this registration. Use update instead.");
 
+        // Role is derived from trusted server-side assignments, never from client input.
         string evalType;
-        if (!string.IsNullOrWhiteSpace(request.EvaluationType))
-        {
-            evalType = request.EvaluationType.Trim();
-        }
-        else if (isSupervisor)
+        if (isSupervisor)
         {
             evalType = "Supervisor";
         }
         else if (isCouncilMember)
         {
-            evalType = "CouncilMember";
+            var assignedRole = await _context.DefenseSlots
+                .Where(s => s.TopicRegistrationId == registration.Id && s.Committee != null)
+                .SelectMany(s => s.Committee!.Members)
+                .Where(m => m.LecturerId == currentUserId)
+                .Select(m => m.MemberRole)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            evalType = assignedRole?.Trim() switch
+            {
+                var role when string.Equals(role, "Chairman", StringComparison.OrdinalIgnoreCase) => "Chairman",
+                var role when string.Equals(role, "Reviewer", StringComparison.OrdinalIgnoreCase) => "Reviewer",
+                _ => "CouncilMember" // Backward compatibility with existing committees.
+            };
         }
         else
         {
@@ -229,21 +293,24 @@ public sealed class GradingService : IGradingService
 
         double totalScore;
         List<GradeDetail> details = new();
+        var detailRequests = request.Details ?? new List<GradeDetailRequest>();
 
-        if (request.Details.Count > 0)
+        if (detailRequests.Count > 0)
         {
-            var criteriaIds = request.Details.Select(d => d.CriteriaId).ToList();
+            var criteriaIds = detailRequests.Select(d => d.CriteriaId).ToList();
+            if (criteriaIds.Distinct().Count() != criteriaIds.Count)
+                throw new ArgumentException("A grade can contain only one detail per evaluation criterion.");
             var criteriaList = await _context.EvaluationCriteria
                 .Where(c => criteriaIds.Contains(c.Id))
                 .ToListAsync(cancellationToken);
 
-            foreach (var detailReq in request.Details)
+            foreach (var detailReq in detailRequests)
             {
                 var criteria = criteriaList.FirstOrDefault(c => c.Id == detailReq.CriteriaId)
                     ?? throw new KeyNotFoundException($"EvaluationCriteria '{detailReq.CriteriaId}' was not found.");
 
-                if (detailReq.Score > criteria.MaxScore)
-                    throw new ArgumentException($"Score {detailReq.Score} exceeds MaxScore {criteria.MaxScore} for criteria '{criteria.Name}'.");
+                ValidateCriteriaDefinition(criteria);
+                ValidateDetailScore(detailReq, criteria);
 
                 details.Add(new GradeDetail
                 {
@@ -266,6 +333,7 @@ public sealed class GradingService : IGradingService
         }
         else if (request.ManualTotalScore.HasValue)
         {
+            ValidateManualTotalScore(request.ManualTotalScore.Value);
             totalScore = request.ManualTotalScore.Value;
         }
         else
@@ -325,26 +393,26 @@ public sealed class GradingService : IGradingService
         if (!IsAdmin && !isSupervisor && !isGrader)
             throw new UnauthorizedAccessException("Only the grader, topic supervisor, or an administrator can update this grade.");
 
-        // Xóa details cũ
-        _context.GradeDetails.RemoveRange(grade.Details);
-
         double totalScore;
         List<GradeDetail> newDetails = new();
+        var detailRequests = request.Details ?? new List<GradeDetailRequest>();
 
-        if (request.Details.Count > 0)
+        if (detailRequests.Count > 0)
         {
-            var criteriaIds = request.Details.Select(d => d.CriteriaId).ToList();
+            var criteriaIds = detailRequests.Select(d => d.CriteriaId).ToList();
+            if (criteriaIds.Distinct().Count() != criteriaIds.Count)
+                throw new ArgumentException("A grade can contain only one detail per evaluation criterion.");
             var criteriaList = await _context.EvaluationCriteria
                 .Where(c => criteriaIds.Contains(c.Id))
                 .ToListAsync(cancellationToken);
 
-            foreach (var detailReq in request.Details)
+            foreach (var detailReq in detailRequests)
             {
                 var criteria = criteriaList.FirstOrDefault(c => c.Id == detailReq.CriteriaId)
                     ?? throw new KeyNotFoundException($"EvaluationCriteria '{detailReq.CriteriaId}' was not found.");
 
-                if (detailReq.Score > criteria.MaxScore)
-                    throw new ArgumentException($"Score {detailReq.Score} exceeds MaxScore {criteria.MaxScore}.");
+                ValidateCriteriaDefinition(criteria);
+                ValidateDetailScore(detailReq, criteria);
 
                 newDetails.Add(new GradeDetail
                 {
@@ -367,6 +435,7 @@ public sealed class GradingService : IGradingService
         }
         else if (request.ManualTotalScore.HasValue)
         {
+            ValidateManualTotalScore(request.ManualTotalScore.Value);
             totalScore = request.ManualTotalScore.Value;
         }
         else
@@ -374,6 +443,7 @@ public sealed class GradingService : IGradingService
             throw new ArgumentException("Either Details or ManualTotalScore must be provided.");
         }
 
+        _context.GradeDetails.RemoveRange(grade.Details);
         grade.TotalScore = Math.Round(totalScore, 2);
         grade.Comment = request.Comment?.Trim();
         _context.GradeDetails.AddRange(newDetails);
@@ -439,6 +509,36 @@ public sealed class GradingService : IGradingService
     }
 
     // ─── Helpers ──────────────────────────────────────────────────────────────
+
+    private static void ValidateCriteriaRequest(CreateEvaluationCriteriaRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Trim().Length > 200)
+            throw new ArgumentException("Criteria name is required and must not exceed 200 characters.");
+        if (!double.IsFinite(request.MaxScore) || request.MaxScore < 0.1 || request.MaxScore > 1000)
+            throw new ArgumentException("Criteria MaxScore must be between 0.1 and 1000.");
+        if (!double.IsFinite(request.Weight) || request.Weight < 0.1 || request.Weight > 100)
+            throw new ArgumentException("Criteria Weight must be between 0.1 and 100.");
+    }
+
+    private static void ValidateCriteriaDefinition(EvaluationCriteria criteria)
+    {
+        if (!double.IsFinite(criteria.MaxScore) || criteria.MaxScore <= 0)
+            throw new InvalidOperationException($"Criteria '{criteria.Name}' has an invalid MaxScore.");
+        if (!double.IsFinite(criteria.Weight) || criteria.Weight <= 0)
+            throw new InvalidOperationException($"Criteria '{criteria.Name}' has an invalid Weight.");
+    }
+
+    private static void ValidateDetailScore(GradeDetailRequest detail, EvaluationCriteria criteria)
+    {
+        if (!double.IsFinite(detail.Score) || detail.Score < 0 || detail.Score > criteria.MaxScore)
+            throw new ArgumentException($"Score for criteria '{criteria.Name}' must be between 0 and {criteria.MaxScore}.");
+    }
+
+    private static void ValidateManualTotalScore(double score)
+    {
+        if (!double.IsFinite(score) || score < 0 || score > 10)
+            throw new ArgumentException("Manual total score must be between 0 and 10.");
+    }
 
     private void EnsureCanManageGrading()
     {

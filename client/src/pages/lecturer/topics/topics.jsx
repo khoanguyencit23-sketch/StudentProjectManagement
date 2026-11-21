@@ -8,7 +8,8 @@ const emptyForm = {
     domain: "",
     teamSize: "3",
     status: "Open",
-    description: ""
+    description: "",
+    categoryIds: []
 };
 
 function Topics() {
@@ -17,6 +18,8 @@ function Topics() {
     const [error, setError] = useState("");
     const [searchTerm, setSearchTerm] = useState("");
     const [statusFilter, setStatusFilter] = useState("All");
+    const [categories, setCategories] = useState([]);
+    const [categoryFilter, setCategoryFilter] = useState([]);
     const [showForm, setShowForm] = useState(false);
     const [editingId, setEditingId] = useState(null);
     const [formData, setFormData] = useState(emptyForm);
@@ -27,7 +30,9 @@ function Topics() {
         setLoading(true);
         setError("");
         try {
-            const res = await topicApi.getTopics({ pageSize: 100 });
+            const params = { pageSize: 100 };
+            if (categoryFilter.length > 0) params.categoryIds = categoryFilter;
+            const res = await topicApi.getTopics(params);
             const items = res.data?.data?.items || res.data?.items || res.data || [];
             if (Array.isArray(items)) {
                 setTopics(
@@ -36,6 +41,7 @@ function Topics() {
                         title: t.title,
                         department: t.major || "Computer Science",
                         domain: t.domain || "General",
+                        categories: Array.isArray(t.categories) ? t.categories : [],
                         teamSize: `${t.currentSlots || 0}/${t.maxSlots || 3} Students`,
                         currentSlots: t.currentSlots || 0,
                         maxSlots: t.maxSlots || 3,
@@ -53,22 +59,41 @@ function Topics() {
         } finally {
             setLoading(false);
         }
+    }, [categoryFilter]);
+
+    const loadCategories = useCallback(async () => {
+        try {
+            const res = await topicApi.getCategories();
+            const items = res.data?.data || res.data || [];
+            if (Array.isArray(items)) setCategories(items);
+        } catch {
+            // Category loading is non-blocking; the topic list remains usable.
+        }
     }, []);
 
     useEffect(() => {
         loadTopics();
     }, [loadTopics]);
 
+    useEffect(() => {
+        loadCategories();
+    }, [loadCategories]);
+
     const filteredTopics = topics.filter((topic) => {
         const matchesSearch =
             topic.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
             topic.domain.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            topic.department.toLowerCase().includes(searchTerm.toLowerCase());
+            topic.department.toLowerCase().includes(searchTerm.toLowerCase()) ||
+            (topic.categories || []).some((category) => category.name.toLowerCase().includes(searchTerm.toLowerCase()));
 
         const matchesStatus =
             statusFilter === "All" || topic.status === statusFilter;
 
-        return matchesSearch && matchesStatus;
+        const matchesCategory =
+            categoryFilter.length === 0 ||
+            (topic.categories || []).some((category) => categoryFilter.includes(category.id));
+
+        return matchesSearch && matchesStatus && matchesCategory;
     });
 
     const openCreateForm = () => {
@@ -84,6 +109,7 @@ function Topics() {
             title: topic.title,
             department: topic.department,
             domain: topic.domain,
+            categoryIds: (topic.categories || []).map((category) => category.id),
             teamSize: String(topic.maxSlots || 3),
             status: topic.status,
             description: topic.description
@@ -98,6 +124,23 @@ function Topics() {
             ...previous,
             [name]: value
         }));
+    };
+
+    const toggleFormCategory = (categoryId) => {
+        setFormData((previous) => ({
+            ...previous,
+            categoryIds: previous.categoryIds.includes(categoryId)
+                ? previous.categoryIds.filter((id) => id !== categoryId)
+                : [...previous.categoryIds, categoryId],
+        }));
+    };
+
+    const toggleFilterCategory = (categoryId) => {
+        setCategoryFilter((previous) =>
+            previous.includes(categoryId)
+                ? previous.filter((id) => id !== categoryId)
+                : [...previous, categoryId]
+        );
     };
 
     const handleSubmit = async (e) => {
@@ -118,6 +161,7 @@ function Topics() {
                 description: formData.description.trim() || formData.title.trim(),
                 major: formData.department.trim(),
                 domain: formData.domain.trim() || "General",
+                categoryIds: formData.categoryIds,
                 maxSlots: maxSlotsNum
             };
 
@@ -219,6 +263,37 @@ function Topics() {
                 </select>
             </div>
 
+            {categories.length > 0 && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center", margin: "0 0 16px" }}>
+                    <span style={{ fontSize: "13px", color: "#64748b", fontWeight: 500 }}>Filter by Category:</span>
+                    {categories.map((category) => (
+                        <button
+                            key={category.id}
+                            type="button"
+                            onClick={() => toggleFilterCategory(category.id)}
+                            aria-pressed={categoryFilter.includes(category.id)}
+                            style={{
+                                padding: "4px 12px",
+                                borderRadius: "20px",
+                                border: "1.5px solid",
+                                borderColor: categoryFilter.includes(category.id) ? "#6366f1" : "#cbd5e1",
+                                background: categoryFilter.includes(category.id) ? "#6366f1" : "#fff",
+                                color: categoryFilter.includes(category.id) ? "#fff" : "#475569",
+                                fontSize: "12px",
+                                cursor: "pointer",
+                            }}
+                        >
+                            {category.name}
+                        </button>
+                    ))}
+                    {categoryFilter.length > 0 && (
+                        <button type="button" onClick={() => setCategoryFilter([])} style={{ fontSize: "12px", color: "#ef4444", background: "none", border: "none", cursor: "pointer" }}>
+                            Clear
+                        </button>
+                    )}
+                </div>
+            )}
+
             <div className="lecturer-topic-table-wrapper">
                 <table className="lecturer-topic-table">
                     <thead>
@@ -246,6 +321,15 @@ function Topics() {
                                         <div className="lecturer-topic-name">
                                             <strong>{topic.title}</strong>
                                             <span>{topic.description}</span>
+                                            {(topic.categories || []).length > 0 && (
+                                                <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", marginTop: "5px" }}>
+                                                    {topic.categories.map((category) => (
+                                                        <span key={category.id} style={{ padding: "2px 8px", borderRadius: "12px", background: "#ede9fc", color: "#6d28d9", fontSize: "11px", fontWeight: 500 }}>
+                                                            {category.name}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            )}
                                         </div>
                                     </td>
                                     <td>{topic.department}</td>
@@ -357,6 +441,39 @@ function Topics() {
                                         placeholder="e.g. Artificial Intelligence"
                                         required
                                     />
+                                </div>
+
+                                <div className="lecturer-topic-form-field full">
+                                    <label>Categories</label>
+                                    {categories.length === 0 ? (
+                                        <p style={{ color: "#64748b", fontSize: "13px" }}>No categories available.</p>
+                                    ) : (
+                                        <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "6px" }}>
+                                            {categories.map((category) => (
+                                                <label key={category.id} style={{
+                                                    display: "flex",
+                                                    alignItems: "center",
+                                                    gap: "6px",
+                                                    padding: "5px 12px",
+                                                    borderRadius: "20px",
+                                                    border: "1.5px solid",
+                                                    borderColor: formData.categoryIds.includes(category.id) ? "#6366f1" : "#cbd5e1",
+                                                    background: formData.categoryIds.includes(category.id) ? "#ede9fc" : "#f8fafc",
+                                                    cursor: "pointer",
+                                                    fontSize: "13px",
+                                                    color: formData.categoryIds.includes(category.id) ? "#4f46e5" : "#475569",
+                                                    userSelect: "none",
+                                                }}>
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={formData.categoryIds.includes(category.id)}
+                                                        onChange={() => toggleFormCategory(category.id)}
+                                                    />
+                                                    {category.name}
+                                                </label>
+                                            ))}
+                                        </div>
+                                    )}
                                 </div>
 
                                 <div className="lecturer-topic-form-field">

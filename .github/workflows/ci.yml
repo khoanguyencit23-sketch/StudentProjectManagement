@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - feature/account-auth-foundation
+      - integration/cpms-six-modules-20261120
   pull_request:
     branches:
       - feature/account-auth-foundation
+      - integration/cpms-six-modules-20261120
 
 jobs:
   backend:

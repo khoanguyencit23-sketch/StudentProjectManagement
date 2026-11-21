@@ -51,6 +51,15 @@ public sealed class MyAccountDto
     public DateTimeOffset CreatedAt { get; init; }
 }
 
+public sealed class UpdateMyProfileRequest
+{
+    [Required, MinLength(2), MaxLength(150)]
+    public string FullName { get; init; } = "";
+
+    [MaxLength(100)]
+    public string? Department { get; init; }
+}
+
 public sealed class AccountHistoryDto
 {
     public Guid Id { get; init; }

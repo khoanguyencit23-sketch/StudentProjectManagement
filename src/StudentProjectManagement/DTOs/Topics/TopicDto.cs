@@ -32,6 +32,8 @@ public sealed class TopicDto
 
     public string? ProposedByStudentName { get; init; }
 
+    public List<CategoryDto> Categories { get; init; } = new();
+
     public DateTimeOffset CreatedAt { get; init; }
 
     public DateTimeOffset? UpdatedAt { get; init; }

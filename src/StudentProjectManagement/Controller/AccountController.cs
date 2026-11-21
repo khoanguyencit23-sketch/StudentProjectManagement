@@ -16,6 +16,17 @@ public sealed class AccountController : BaseApiController
     public async Task<IActionResult> Me(CancellationToken ct) =>
         CurrentUser.UserId is Guid id ? await ExecuteAsync(() => _service.GetMyAccountAsync(id, ct)) : UnauthorizedResponse();
 
+    [HttpPatch("me/profile")]
+    public async Task<IActionResult> UpdateProfile([FromBody] UpdateMyProfileRequest request, CancellationToken ct) =>
+        CurrentUser.UserId is Guid id
+            ? await ExecuteAsync(() => _service.UpdateMyProfileAsync(
+                id,
+                request,
+                HttpContext.Connection.RemoteIpAddress?.ToString(),
+                Request.Headers.UserAgent.ToString(),
+                ct))
+            : UnauthorizedResponse();
+
     [HttpPut("me")]
     public async Task<IActionResult> Resubmit([FromBody] ResubmitAccountRequest request, CancellationToken ct) =>
         CurrentUser.UserId is Guid id ? await ExecuteAsync(() => _service.ResubmitAsync(id, request, ct)) : UnauthorizedResponse();

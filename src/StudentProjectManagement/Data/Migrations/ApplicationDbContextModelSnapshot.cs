@@ -341,6 +341,9 @@ namespace StudentProjectManagement.Data.Migrations
                     b.Property<DateTimeOffset>("Deadline")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
                     b.Property<string>("Description")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
@@ -787,6 +790,54 @@ namespace StudentProjectManagement.Data.Migrations
                     b.Navigation("Topic");
                 });
 
+            modelBuilder.Entity("StudentProjectManagement.Models.ProjectTask", b =>
+                {
+                    b.HasOne("StudentProjectManagement.Models.Milestone", "Milestone")
+                        .WithMany("Tasks").HasForeignKey("MilestoneId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.Navigation("Milestone");
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.TaskAssignee", b =>
+                {
+                    b.HasOne("StudentProjectManagement.Models.ProjectTask", "Task")
+                        .WithMany("Assignees").HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("StudentProjectManagement.Models.User", "Student")
+                        .WithMany().HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.Navigation("Task");
+                    b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.ProgressHistory", b =>
+                {
+                    b.HasOne("StudentProjectManagement.Models.ProjectTask", "Task")
+                        .WithMany().HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.Navigation("Task");
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.TaskFeedback", b =>
+                {
+                    b.HasOne("StudentProjectManagement.Models.ProjectTask", "Task")
+                        .WithMany().HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.Navigation("Task");
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.TopicCategory", b =>
+                {
+                    b.HasOne("StudentProjectManagement.Models.Category", "Category")
+                        .WithMany("TopicCategories").HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Cascade).IsRequired();
+                    b.HasOne("StudentProjectManagement.Models.Topic", "Topic")
+                        .WithMany("TopicCategories").HasForeignKey("TopicId")
+                        .OnDelete(DeleteBehavior.Cascade).IsRequired();
+                    b.Navigation("Category");
+                    b.Navigation("Topic");
+                });
+
             modelBuilder.Entity("StudentProjectManagement.Models.UserRoleAssignment", b =>
                 {
                     b.HasOne("StudentProjectManagement.Models.Role", "Role")
@@ -826,6 +877,17 @@ namespace StudentProjectManagement.Data.Migrations
             modelBuilder.Entity("StudentProjectManagement.Models.Milestone", b =>
                 {
                     b.Navigation("Submissions");
+                    b.Navigation("Tasks");
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.Category", b =>
+                {
+                    b.Navigation("TopicCategories");
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.ProjectTask", b =>
+                {
+                    b.Navigation("Assignees");
                 });
 
             modelBuilder.Entity("StudentProjectManagement.Models.Role", b =>
@@ -836,6 +898,7 @@ namespace StudentProjectManagement.Data.Migrations
             modelBuilder.Entity("StudentProjectManagement.Models.Topic", b =>
                 {
                     b.Navigation("Registrations");
+                    b.Navigation("TopicCategories");
                 });
 
             modelBuilder.Entity("StudentProjectManagement.Models.User", b =>
@@ -1120,6 +1183,98 @@ namespace StudentProjectManagement.Data.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("SystemSettings", (string)null);
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.Category", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<string>("Name").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.HasKey("Id");
+                    b.HasIndex("Name").IsUnique();
+                    b.ToTable("Categories", (string)null);
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.TopicCategory", b =>
+                {
+                    b.Property<Guid>("TopicId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("CategoryId").HasColumnType("uniqueidentifier");
+                    b.HasKey("TopicId", "CategoryId");
+                    b.HasIndex("CategoryId");
+                    b.ToTable("TopicCategories", (string)null);
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.ProjectTask", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("CreatedBy").HasColumnType("uniqueidentifier");
+                    b.Property<string>("BlockedReason").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
+                    b.Property<DateTimeOffset>("Deadline").HasColumnType("datetimeoffset");
+                    b.Property<string>("Description").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+                    b.Property<bool>("IsDeleted").HasColumnType("bit");
+                    b.Property<Guid>("MilestoneId").HasColumnType("uniqueidentifier");
+                    b.Property<byte[]>("RowVersion").IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().HasColumnType("rowversion");
+                    b.Property<string>("Result").HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+                    b.Property<int>("Status").HasColumnType("int");
+                    b.Property<decimal>("CompletionPercent").HasPrecision(5, 2).HasColumnType("decimal(5,2)");
+                    b.Property<string>("EvidenceUrl").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
+                    b.Property<string>("Title").IsRequired().HasMaxLength(250).HasColumnType("nvarchar(250)");
+                    b.Property<DateTimeOffset?>("UpdatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("UpdatedBy").HasColumnType("uniqueidentifier");
+                    b.HasKey("Id");
+                    b.HasIndex("MilestoneId");
+                    b.ToTable("ProjectTasks", (string)null);
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.TaskAssignee", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("CreatedBy").HasColumnType("uniqueidentifier");
+                    b.Property<bool>("IsDeleted").HasColumnType("bit");
+                    b.Property<bool>("IsMainAssignee").HasColumnType("bit");
+                    b.Property<Guid>("StudentId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("TaskId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTimeOffset?>("UpdatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("UpdatedBy").HasColumnType("uniqueidentifier");
+                    b.HasKey("Id");
+                    b.HasIndex("TaskId", "StudentId").IsUnique().HasFilter("[IsDeleted] = 0");
+                    b.HasIndex("StudentId");
+                    b.ToTable("TaskAssignees", (string)null);
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.ProgressHistory", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<string>("Action").IsRequired().HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<Guid>("ActorId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("CreatedBy").HasColumnType("uniqueidentifier");
+                    b.Property<bool>("IsDeleted").HasColumnType("bit");
+                    b.Property<string>("NewValue").HasMaxLength(4000).HasColumnType("nvarchar(4000)");
+                    b.Property<string>("PreviousValue").HasMaxLength(4000).HasColumnType("nvarchar(4000)");
+                    b.Property<Guid>("TaskId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTimeOffset?>("UpdatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("UpdatedBy").HasColumnType("uniqueidentifier");
+                    b.HasKey("Id");
+                    b.HasIndex("TaskId");
+                    b.ToTable("ProgressHistories", (string)null);
+                });
+
+            modelBuilder.Entity("StudentProjectManagement.Models.TaskFeedback", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("AuthorId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("Content").IsRequired().HasMaxLength(2000).HasColumnType("nvarchar(2000)");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("CreatedBy").HasColumnType("uniqueidentifier");
+                    b.Property<bool>("IsDeleted").HasColumnType("bit");
+                    b.Property<Guid>("TaskId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTimeOffset?>("UpdatedAt").HasColumnType("datetimeoffset");
+                    b.Property<Guid?>("UpdatedBy").HasColumnType("uniqueidentifier");
+                    b.HasKey("Id");
+                    b.HasIndex("TaskId");
+                    b.ToTable("TaskFeedbacks", (string)null);
                 });
 
 #pragma warning restore 612, 618

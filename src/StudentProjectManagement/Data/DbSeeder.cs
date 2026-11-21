@@ -68,6 +68,24 @@ public static class DbSeeder
             await dbContext.SaveChangesAsync(cancellationToken);
         }
 
+        // Seed canonical Topic Categories without replacing Auth/University bootstrap behavior.
+        var categoryNames = new[]
+        {
+            "Web Development",
+            "Mobile App",
+            "Artificial Intelligence",
+            "Data Science",
+            "Cloud & DevOps",
+            "IoT",
+            "Cybersecurity"
+        };
+        foreach (var categoryName in categoryNames)
+        {
+            if (!await dbContext.Categories.AnyAsync(x => x.Name == categoryName, cancellationToken))
+                dbContext.Categories.Add(new Category { Name = categoryName });
+        }
+        await dbContext.SaveChangesAsync(cancellationToken);
+
         var adminName = configuration["BootstrapAdmin:FullName"]?.Trim();
         var adminEmail = configuration["BootstrapAdmin:Email"]?.Trim();
         var adminPassword = configuration["BootstrapAdmin:Password"];

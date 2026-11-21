@@ -14,6 +14,9 @@ public sealed class TopicFilterRequest
 
     public bool? OnlyAvailable { get; set; }
 
+    /// <summary>OR filter: a topic matches when it has at least one selected category.</summary>
+    public List<Guid>? CategoryIds { get; set; }
+
     public string? SortBy { get; set; }
 
     public string? SortOrder { get; set; } = "desc";

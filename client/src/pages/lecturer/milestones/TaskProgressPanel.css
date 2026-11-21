@@ -1,0 +1,303 @@
+.task-progress-panel{
+    width:100%;
+    min-width:0;
+    box-sizing:border-box;
+    margin-top:24px;
+    padding:22px;
+    color:#1e293b;
+    background:#fff;
+    border:1px solid #e8edf4;
+    border-radius:12px;
+    container-type:inline-size;
+}
+.task-progress-panel__header{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:15px;
+    flex-wrap:wrap;
+    margin-bottom:18px;
+}
+.task-progress-panel__header h2{margin:0 0 7px;color:#172554;font-size:18px;line-height:1.35}
+.task-progress-panel__header p{margin:0;color:#64748b;font-size:13px;line-height:1.5}
+.task-progress-panel button{
+    box-sizing:border-box;
+    max-width:100%;
+    font:inherit;
+    font-size:13px;
+    font-weight:600;
+    border-radius:7px;
+    padding:9px 13px;
+    cursor:pointer;
+    transition:background .15s,border-color .15s;
+}
+.task-progress-panel button:disabled{opacity:.55;cursor:not-allowed}
+.task-progress-panel__form{
+    display:grid;
+    width:100%;
+    min-width:0;
+    box-sizing:border-box;
+    gap:16px;
+    padding:18px;
+    margin:18px 0;
+    background:#f8fafc;
+    border:1px solid #edf1f6;
+    border-radius:10px;
+}
+.task-progress-panel__form-row{
+    display:grid;
+    width:100%;
+    min-width:0;
+    gap:16px;
+    align-items:start;
+}
+.task-progress-panel__form-row--three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.task-progress-panel__form-row--two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.task-progress-panel__field{
+    display:flex;
+    flex-direction:column;
+    width:100%;
+    min-width:0;
+    gap:7px;
+    box-sizing:border-box;
+    color:#475569;
+    font-size:12px;
+    font-weight:600;
+}
+.task-progress-panel__field input:not([type=checkbox]),
+.task-progress-panel__field select,
+.task-progress-panel__multi-select-trigger{
+    display:block;
+    width:100%;
+    min-width:0;
+    height:40px;
+    min-height:40px;
+    max-height:40px;
+    box-sizing:border-box;
+    margin:0;
+    padding:0 11px;
+    border:1px solid #dbe3ed;
+    border-radius:7px;
+    background:#fff;
+    color:#334155;
+    font:inherit;
+    font-size:13px;
+    line-height:normal;
+    outline:none;
+}
+.task-progress-panel__field input:focus,
+.task-progress-panel__field select:focus,
+.task-progress-panel__multi-select-trigger:focus{
+    border-color:#2563EB;
+    box-shadow:0 0 0 3px rgba(37,99,235,.12);
+}
+.task-progress-panel__field--full textarea{
+    display:block;
+    width:100%;
+    min-width:0;
+    height:56px;
+    min-height:56px;
+    max-height:56px;
+    box-sizing:border-box;
+    margin:0;
+    padding:9px 11px;
+    resize:none;
+    overflow-y:auto;
+    border:1px solid #dbe3ed;
+    border-radius:7px;
+    background:#fff;
+    color:#334155;
+    font:inherit;
+    font-size:13px;
+    line-height:18px;
+}
+.task-progress-panel__field--full textarea:focus{
+    outline:none;
+    border-color:#2563EB;
+    box-shadow:0 0 0 3px rgba(37,99,235,.12);
+}
+.task-progress-panel__assignee-field{position:relative}
+.task-progress-panel__multi-select{position:relative;width:100%;min-width:0}
+.task-progress-panel__multi-select-trigger{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+    text-align:left;
+}
+.task-progress-panel__multi-select-value,
+.task-progress-panel__multi-select-placeholder{
+    min-width:0;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+}
+.task-progress-panel__multi-select-placeholder{color:#94a3b8;font-weight:400}
+.task-progress-panel__multi-select-chevron{flex:0 0 auto;color:#64748b;font-size:15px}
+/* Keep the options panel in normal flow so it never covers the adjacent field or footer. */
+.task-progress-panel__multi-select-menu{
+    position:static;
+    display:block;
+    width:100%;
+    box-sizing:border-box;
+    margin-top:8px;
+    overflow:hidden;
+    background:#fff;
+    border:1px solid #dbe3ed;
+    border-radius:9px;
+    box-shadow:0 4px 12px rgba(15,23,42,.06);
+}
+.task-progress-panel__multi-select-menu-heading{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:8px;
+    padding:10px 12px;
+    border-bottom:1px solid #edf1f6;
+    color:#334155;
+    font-size:12px;
+}
+.task-progress-panel__multi-select-menu-heading span{color:#64748b;font-weight:400;white-space:nowrap}
+.task-progress-panel__multi-select-options{
+    display:grid;
+    gap:2px;
+    max-height:176px;
+    padding:5px;
+    overflow-y:auto;
+}
+.task-progress-panel__multi-select-option{
+    display:flex;
+    align-items:center;
+    min-width:0;
+    gap:9px;
+    padding:9px 8px;
+    border-radius:6px;
+    cursor:pointer;
+}
+.task-progress-panel__multi-select-option:hover{background:#f1f5f9}
+.task-progress-panel__multi-select-option input[type=checkbox]{
+    flex:0 0 16px;
+    width:16px;
+    height:16px;
+    min-height:16px;
+    margin:0;
+    accent-color:#2563EB;
+}
+.task-progress-panel__multi-select-option span{display:grid;min-width:0;gap:2px}
+.task-progress-panel__multi-select-option strong{
+    overflow:hidden;
+    color:#334155;
+    font-size:12px;
+    font-weight:600;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+}
+.task-progress-panel__multi-select-option small{
+    overflow:hidden;
+    color:#94a3b8;
+    font-size:11px;
+    font-weight:400;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+}
+.task-progress-panel__multi-select-footer{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:8px;
+    padding:8px 10px;
+    border-top:1px solid #edf1f6;
+    background:#f8fafc;
+}
+.task-progress-panel__multi-select-footer button{
+    padding:6px 8px;
+    background:transparent;
+    border:0;
+    color:#2563EB;
+    font-size:12px;
+}
+.task-progress-panel__form-footer{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    align-items:center;
+    gap:14px;
+    min-width:0;
+    padding-top:2px;
+}
+.task-progress-panel__form-footer>span{
+    min-width:0;
+    color:#64748b;
+    font-size:12px;
+    line-height:1.5;
+}
+.task-progress-panel__create-button{
+    height:40px;
+    min-width:132px;
+    min-height:40px;
+    padding:0 17px!important;
+    background:#2563EB;
+    border:1px solid #2563EB;
+    color:#fff;
+    white-space:nowrap;
+}
+.task-progress-panel__create-button:hover:not(:disabled){background:#1d4ed8;border-color:#1d4ed8}
+.task-progress-panel__create-button:disabled{opacity:.55;cursor:not-allowed}
+.task-progress-panel__alert{
+    display:flex;
+    align-items:flex-start;
+    gap:11px;
+    box-sizing:border-box;
+    margin:0 0 14px;
+    padding:12px 14px;
+    border:1px solid #fed7aa;
+    border-radius:8px;
+    background:#fff7ed;
+    color:#9a3412;
+}
+.task-progress-panel__alert-icon{
+    display:grid;
+    place-items:center;
+    flex:0 0 20px;
+    width:20px;
+    height:20px;
+    border-radius:50%;
+    background:#ffedd5;
+    color:#c2410c;
+    font-size:12px;
+    font-weight:700;
+}
+.task-progress-panel__alert strong{display:block;font-size:12px}
+.task-progress-panel__alert p{margin:3px 0 0;font-size:12px;line-height:1.5}
+.task-progress-panel__message{box-sizing:border-box;padding:10px 12px;border-radius:8px;font-size:13px;line-height:1.5}
+.task-progress-panel__error{background:#fef2f2;color:#b91c1c}
+.task-progress-panel__success-message{background:#ecfdf5;color:#047857}
+.task-progress-panel__list{display:grid;gap:12px;margin-top:18px}
+.task-progress-panel__group{min-width:0;box-sizing:border-box;padding:15px;border:1px solid #e8edf4;border-radius:10px}
+.task-progress-panel__group h3{margin:0 0 12px;color:#172554;font-size:14px;line-height:1.45}
+.task-progress-panel__task{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;min-width:0;box-sizing:border-box;padding:14px;border:1px solid #edf1f6;border-radius:9px;background:#fff}
+.task-progress-panel__task strong{color:#1e293b;font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.task-progress-panel__meta{margin-top:6px;color:#64748b;font-size:12px;line-height:1.6}
+.task-progress-panel__actions{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+.task-progress-panel__empty{padding:22px 4px;color:#94a3b8;font-size:13px}
+
+/* Container queries respond to the actual panel width, not the full browser width. */
+@container (max-width:1100px){
+    .task-progress-panel__form-row--three{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container (max-width:720px){
+    .task-progress-panel{padding:16px}
+    .task-progress-panel__form{padding:14px}
+    .task-progress-panel__form-row--three,
+    .task-progress-panel__form-row--two{grid-template-columns:minmax(0,1fr)}
+    .task-progress-panel__form-footer{grid-template-columns:minmax(0,1fr)}
+    .task-progress-panel__create-button{width:100%}
+}
+@media(max-width:650px){
+    .task-progress-panel{padding:15px}
+    .task-progress-panel__form{padding:12px}
+    .task-progress-panel__header{align-items:flex-start}
+    .task-progress-panel__form-row--three,
+    .task-progress-panel__form-row--two{grid-template-columns:minmax(0,1fr)}
+    .task-progress-panel__form-footer{grid-template-columns:minmax(0,1fr)}
+    .task-progress-panel__create-button{width:100%}
+}

@@ -1,10 +1,12 @@
 import { useState, useEffect } from "react";
 import { milestoneApi, topicApi } from "../../../services/api";
+import StudentTaskProgressPanel from "./StudentTaskProgressPanel";
 import "./milestones.css";
 
 export default function Milestones() {
     const [milestones, setMilestones] = useState([]);
     const [topicTitle, setTopicTitle] = useState("");
+    const [topicId, setTopicId] = useState("");
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [activeFilter, setActiveFilter] = useState("All");
@@ -19,9 +21,12 @@ export default function Milestones() {
 
             if (!approved) {
                 setMilestones([]);
+                setTopicId("");
+                setTopicTitle("");
                 return;
             }
 
+            setTopicId(approved.topicId);
             setTopicTitle(approved.topicTitle);
             const response = await milestoneApi.getMilestones({ topicId: approved.topicId });
             const items = response.data?.data || response.data || [];
@@ -147,6 +152,7 @@ export default function Milestones() {
                     </div>
                 )}
             </div>
+            {topicId && <StudentTaskProgressPanel topicId={topicId} />}
         </div>
     );
 }

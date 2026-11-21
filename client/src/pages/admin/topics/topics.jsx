@@ -6,6 +6,7 @@ const emptyForm = {
     title: "",
     department: "Computer Science",
     domain: "Web Development",
+    categoryIds: [],
     maxSlots: 3,
     description: "",
     status: "Open",
@@ -18,6 +19,8 @@ function AdminTopics() {
     const [search, setSearch] = useState("");
     const [statusFilter, setStatusFilter] = useState("All");
     const [departmentFilter, setDepartmentFilter] = useState("All");
+    const [categories, setCategories] = useState([]);
+    const [categoryFilter, setCategoryFilter] = useState([]);
 
     const [showModal, setShowModal] = useState(false);
     const [editingTopic, setEditingTopic] = useState(null);
@@ -29,7 +32,9 @@ function AdminTopics() {
         setLoading(true);
         setError("");
         try {
-            const res = await topicApi.getTopics({ pageSize: 100 });
+            const params = { pageSize: 100 };
+            if (categoryFilter.length > 0) params.categoryIds = categoryFilter;
+            const res = await topicApi.getTopics(params);
             const items = res.data?.data?.items || res.data?.items || res.data || [];
             if (Array.isArray(items)) {
                 setTopics(
@@ -38,6 +43,7 @@ function AdminTopics() {
                         title: t.title,
                         department: t.major || "Computer Science",
                         domain: t.domain || "Web Development",
+                        categories: Array.isArray(t.categories) ? t.categories : [],
                         lecturer: t.supervisorName || "Assigned Lecturer",
                         teamSize: `${t.currentSlots || 0}/${t.maxSlots || 3} Students`,
                         currentSlots: t.currentSlots || 0,
@@ -57,11 +63,25 @@ function AdminTopics() {
         } finally {
             setLoading(false);
         }
+    }, [categoryFilter]);
+
+    const loadCategories = useCallback(async () => {
+        try {
+            const res = await topicApi.getCategories();
+            const items = res.data?.data || res.data || [];
+            if (Array.isArray(items)) setCategories(items);
+        } catch {
+            // Category loading is non-blocking; the topic list remains usable.
+        }
     }, []);
 
     useEffect(() => {
         loadTopics();
     }, [loadTopics]);
+
+    useEffect(() => {
+        loadCategories();
+    }, [loadCategories]);
 
     const filteredTopics = useMemo(() => {
         const keyword = search.toLowerCase();
@@ -72,6 +92,7 @@ function AdminTopics() {
                 topic.lecturer.toLowerCase().includes(keyword) ||
                 topic.department.toLowerCase().includes(keyword) ||
                 topic.domain.toLowerCase().includes(keyword) ||
+                (topic.categories || []).some((category) => category.name.toLowerCase().includes(keyword)) ||
                 String(topic.id).toLowerCase().includes(keyword);
 
             const matchesStatus =
@@ -81,9 +102,13 @@ function AdminTopics() {
                 departmentFilter === "All" ||
                 topic.department === departmentFilter;
 
-            return matchesSearch && matchesStatus && matchesDepartment;
+            const matchesCategory =
+                categoryFilter.length === 0 ||
+                (topic.categories || []).some((category) => categoryFilter.includes(category.id));
+
+            return matchesSearch && matchesStatus && matchesDepartment && matchesCategory;
         });
-    }, [topics, search, statusFilter, departmentFilter]);
+    }, [topics, search, statusFilter, departmentFilter, categoryFilter]);
 
     const totalOpen = topics.filter((topic) => topic.status === "Open").length;
     const totalClosed = topics.filter((topic) => topic.status === "Closed").length;
@@ -101,6 +126,7 @@ function AdminTopics() {
             title: topic.title,
             department: topic.department,
             domain: topic.domain,
+            categoryIds: (topic.categories || []).map((category) => category.id),
             maxSlots: topic.maxSlots,
             description: topic.description,
             status: topic.status === "Open" ? "Open" : "Closed",
@@ -124,6 +150,23 @@ function AdminTopics() {
         }));
     };
 
+    const toggleFormCategory = (categoryId) => {
+        setFormData((previous) => ({
+            ...previous,
+            categoryIds: previous.categoryIds.includes(categoryId)
+                ? previous.categoryIds.filter((id) => id !== categoryId)
+                : [...previous.categoryIds, categoryId],
+        }));
+    };
+
+    const toggleFilterCategory = (categoryId) => {
+        setCategoryFilter((previous) =>
+            previous.includes(categoryId)
+                ? previous.filter((id) => id !== categoryId)
+                : [...previous, categoryId]
+        );
+    };
+
     const handleSubmit = async (event) => {
         event.preventDefault();
 
@@ -142,6 +185,7 @@ function AdminTopics() {
                 description: formData.description.trim() || formData.title.trim(),
                 major: formData.department.trim(),
                 domain: formData.domain.trim() || "Web Development",
+                categoryIds: formData.categoryIds,
                 maxSlots: maxSlotsNum,
             };
 
@@ -271,6 +315,41 @@ function AdminTopics() {
                     </div>
                 </div>
 
+                {categories.length > 0 && (
+                    <div style={{ padding: "0 20px 12px", display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
+                        <span style={{ fontSize: "13px", color: "#64748b", fontWeight: 500 }}>Filter by Category:</span>
+                        {categories.map((category) => (
+                            <button
+                                key={category.id}
+                                type="button"
+                                onClick={() => toggleFilterCategory(category.id)}
+                                aria-pressed={categoryFilter.includes(category.id)}
+                                style={{
+                                    padding: "4px 12px",
+                                    borderRadius: "20px",
+                                    border: "1.5px solid",
+                                    borderColor: categoryFilter.includes(category.id) ? "#6366f1" : "#cbd5e1",
+                                    background: categoryFilter.includes(category.id) ? "#6366f1" : "#fff",
+                                    color: categoryFilter.includes(category.id) ? "#fff" : "#475569",
+                                    fontSize: "12px",
+                                    cursor: "pointer",
+                                }}
+                            >
+                                {category.name}
+                            </button>
+                        ))}
+                        {categoryFilter.length > 0 && (
+                            <button
+                                type="button"
+                                onClick={() => setCategoryFilter([])}
+                                style={{ fontSize: "12px", color: "#ef4444", background: "none", border: "none", cursor: "pointer" }}
+                            >
+                                Clear
+                            </button>
+                        )}
+                    </div>
+                )}
+
                 <div className="at-table-heading">
                     <div>
                         <h2>All Topics</h2>
@@ -306,6 +385,15 @@ function AdminTopics() {
                                             <div className="at-topic-cell">
                                                 <strong>{topic.title}</strong>
                                                 <span>{topic.domain}</span>
+                                                {(topic.categories || []).length > 0 && (
+                                                    <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", marginTop: "5px" }}>
+                                                        {topic.categories.map((category) => (
+                                                            <span key={category.id} style={{ padding: "2px 8px", borderRadius: "12px", background: "#ede9fc", color: "#6d28d9", fontSize: "11px", fontWeight: 500 }}>
+                                                                {category.name}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                )}
                                             </div>
                                         </td>
 
@@ -453,6 +541,39 @@ function AdminTopics() {
                                         </option>
                                     </select>
                                 </div>
+                            </div>
+
+                            <div className="at-form-group">
+                                <label>Categories</label>
+                                {categories.length === 0 ? (
+                                    <p style={{ color: "#64748b", fontSize: "13px" }}>No categories available.</p>
+                                ) : (
+                                    <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "6px" }}>
+                                        {categories.map((category) => (
+                                            <label key={category.id} style={{
+                                                display: "flex",
+                                                alignItems: "center",
+                                                gap: "6px",
+                                                padding: "5px 12px",
+                                                borderRadius: "20px",
+                                                border: "1.5px solid",
+                                                borderColor: formData.categoryIds.includes(category.id) ? "#6366f1" : "#cbd5e1",
+                                                background: formData.categoryIds.includes(category.id) ? "#ede9fc" : "#f8fafc",
+                                                cursor: "pointer",
+                                                fontSize: "13px",
+                                                color: formData.categoryIds.includes(category.id) ? "#4f46e5" : "#475569",
+                                                userSelect: "none",
+                                            }}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={formData.categoryIds.includes(category.id)}
+                                                    onChange={() => toggleFormCategory(category.id)}
+                                                />
+                                                {category.name}
+                                            </label>
+                                        ))}
+                                    </div>
+                                )}
                             </div>
 
                             <div className="at-form-group">
