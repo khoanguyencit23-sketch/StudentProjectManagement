@@ -44,6 +44,7 @@ export default function LecturerTaskManagementPanel({ topicId, milestones = [] }
     const [deadline, setDeadline] = useState("");
     const [assigneeIds, setAssigneeIds] = useState([]);
     const [mainAssigneeId, setMainAssigneeId] = useState("");
+    const [isAssigneeDropdownOpen, setIsAssigneeDropdownOpen] = useState(false);
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [busyTaskId, setBusyTaskId] = useState("");
@@ -163,6 +164,23 @@ export default function LecturerTaskManagementPanel({ topicId, milestones = [] }
     };
 
     const tasks = progress?.milestones ?? [];
+    const selectedStudents = students.filter((student) =>
+        assigneeIds.some((id) => normalizeId(id) === normalizeId(student.studentId))
+    );
+    const handleAssigneeToggle = (studentId) => {
+        setAssigneeIds((current) => {
+            const alreadySelected = current.some((id) => normalizeId(id) === normalizeId(studentId));
+            const next = alreadySelected
+                ? current.filter((id) => normalizeId(id) !== normalizeId(studentId))
+                : [...current, studentId];
+
+            setMainAssigneeId((currentMain) => {
+                if (next.some((id) => normalizeId(id) === normalizeId(currentMain))) return currentMain;
+                return next[0] || "";
+            });
+            return next;
+        });
+    };
 
     return (
         <section className="task-progress-panel">
@@ -174,57 +192,113 @@ export default function LecturerTaskManagementPanel({ topicId, milestones = [] }
                 <button type="button" onClick={loadData} disabled={loading} style={{ border: "1px solid #cbd5e1", borderRadius: 8, padding: "8px 12px", background: "#fff", cursor: "pointer" }}>Refresh</button>
             </div>
 
-            {error && <p role="alert" style={{ color: "#b91c1c" }}>{error}</p>}
-            {message && <p role="status" style={{ color: "#047857" }}>{message}</p>}
+            {error && <p role="alert" className="task-progress-panel__message task-progress-panel__error">{error}</p>}
+            {message && <p role="status" className="task-progress-panel__message task-progress-panel__success-message">{message}</p>}
+            {!loading && students.length === 0 && (
+                <div className="task-progress-panel__alert" role="status">
+                    <span className="task-progress-panel__alert-icon" aria-hidden="true">i</span>
+                    <div>
+                        <strong>No approved students for this Topic</strong>
+                        <p>
+                            Approve a student in Topic → Applications before assigning tasks.
+                            {registrationCounts.pending > 0 ? ` ${registrationCounts.pending} registration(s) are still pending.` : ""}
+                        </p>
+                    </div>
+                </div>
+            )}
 
             <form onSubmit={handleCreateTask} className="task-progress-panel__form">
-                <label style={{ display: "grid", gap: 5, fontSize: 12, color: "#475569" }}>
-                    Milestone
-                    <select value={milestoneId} onChange={(event) => setMilestoneId(event.target.value)} required style={{ border: "1px solid #cbd5e1", borderRadius: 7, padding: 9, background: "#fff" }}>
-                        <option value="">Select milestone</option>
-                        {milestones.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
-                    </select>
-                </label>
-                <label style={{ display: "grid", gap: 5, fontSize: 12, color: "#475569" }}>
-                    Task title
-                    <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={250} required style={{ border: "1px solid #cbd5e1", borderRadius: 7, padding: 9 }} />
-                </label>
-                <label style={{ display: "grid", gap: 5, fontSize: 12, color: "#475569" }}>
-                    Deadline
-                    <input type="datetime-local" value={deadline} onChange={(event) => setDeadline(event.target.value)} required style={{ border: "1px solid #cbd5e1", borderRadius: 7, padding: 9 }} />
-                </label>
-                <label style={{ display: "grid", gap: 5, fontSize: 12, color: "#475569" }}>
-                    Approved students (select multiple)
-                    <select multiple value={assigneeIds} disabled={loading || students.length === 0} onChange={(event) => { const selected = Array.from(event.target.selectedOptions, (option) => option.value); setAssigneeIds(selected); setMainAssigneeId((current) => selected.some((id) => normalizeId(id) === normalizeId(current)) ? current : (selected[0] || "")); }}>
-                        {students.length === 0
-                            ? <option value="" disabled>No approved students found for this topic</option>
-                            : students.map((student) => <option key={student.studentId} value={student.studentId}>{student.studentName || student.studentEmail || student.studentId}</option>)}
-                    </select>
-                    {students.length === 0 && !loading && (
-                        <small style={{ color: "#b45309", lineHeight: 1.5 }}>
-                            No student has an Approved registration for this Topic. Check Topic → Applications and approve a registration first.
-                            {registrationCounts.pending > 0 ? ` ${registrationCounts.pending} registration(s) are still pending.` : ""}
-                        </small>
-                    )}
-                </label>
-                <label style={{ display: "grid", gap: 5, fontSize: 12, color: "#475569" }}>
-                    Main assignee
-                    <select value={mainAssigneeId} onChange={(event) => setMainAssigneeId(event.target.value)} required>
-                        <option value="">Select main assignee</option>
-                        {students.filter((student) => assigneeIds.some((id) => normalizeId(id) === normalizeId(student.studentId))).map((student) => <option key={student.studentId} value={student.studentId}>{student.studentName || student.studentEmail || student.studentId}</option>)}
-                    </select>
-                </label>
-                <label style={{ display: "grid", gap: 5, fontSize: 12, color: "#475569", gridColumn: "1 / -1" }}>
+                <div className="task-progress-panel__form-row task-progress-panel__form-row--three">
+                    <label className="task-progress-panel__field">
+                        Milestone
+                        <select value={milestoneId} onChange={(event) => setMilestoneId(event.target.value)} required>
+                            <option value="">Select milestone</option>
+                            {milestones.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+                        </select>
+                    </label>
+                    <label className="task-progress-panel__field">
+                        Task title
+                        <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={250} required placeholder="Enter task title" />
+                    </label>
+                    <label className="task-progress-panel__field">
+                        Deadline
+                        <input type="datetime-local" value={deadline} onChange={(event) => setDeadline(event.target.value)} required />
+                    </label>
+                </div>
+
+                <div className="task-progress-panel__form-row task-progress-panel__form-row--two">
+                    <div className="task-progress-panel__field task-progress-panel__assignee-field">
+                        <span>Approved students</span>
+                        <div className="task-progress-panel__multi-select">
+                            <button
+                                type="button"
+                                className="task-progress-panel__multi-select-trigger"
+                                disabled={loading || students.length === 0}
+                                aria-expanded={isAssigneeDropdownOpen}
+                                aria-haspopup="true"
+                                onClick={() => setIsAssigneeDropdownOpen((isOpen) => !isOpen)}
+                            >
+                                <span className={selectedStudents.length ? "task-progress-panel__multi-select-value" : "task-progress-panel__multi-select-placeholder"}>
+                                    {selectedStudents.length
+                                        ? selectedStudents.length === 1
+                                            ? (selectedStudents[0].studentName || selectedStudents[0].studentEmail || "1 student selected")
+                                            : `${selectedStudents.length} students selected`
+                                        : "Select approved students"}
+                                </span>
+                                <span className="task-progress-panel__multi-select-chevron" aria-hidden="true">▾</span>
+                            </button>
+                            {isAssigneeDropdownOpen && students.length > 0 && (
+                                <div className="task-progress-panel__multi-select-menu">
+                                    <div className="task-progress-panel__multi-select-menu-heading">
+                                        <strong>Select project members</strong>
+                                        <span>{selectedStudents.length} of {students.length} selected</span>
+                                    </div>
+                                    <div className="task-progress-panel__multi-select-options">
+                                        {students.map((student) => {
+                                            const selected = assigneeIds.some((id) => normalizeId(id) === normalizeId(student.studentId));
+                                            return (
+                                                <label key={student.studentId} className="task-progress-panel__multi-select-option">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={selected}
+                                                        onChange={() => handleAssigneeToggle(student.studentId)}
+                                                    />
+                                                    <span>
+                                                        <strong>{student.studentName || student.studentEmail || student.studentId}</strong>
+                                                        {student.studentEmail && student.studentName && <small>{student.studentEmail}</small>}
+                                                    </span>
+                                                </label>
+                                            );
+                                        })}
+                                    </div>
+                                    <div className="task-progress-panel__multi-select-footer">
+                                        <button type="button" onClick={() => setIsAssigneeDropdownOpen(false)}>Done</button>
+                                        <button type="button" onClick={() => { setAssigneeIds([]); setMainAssigneeId(""); }}>Clear selection</button>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    <label className="task-progress-panel__field">
+                        Main assignee
+                        <select value={mainAssigneeId} onChange={(event) => setMainAssigneeId(event.target.value)} required disabled={selectedStudents.length === 0}>
+                            <option value="">Select main assignee</option>
+                            {selectedStudents.map((student) => <option key={student.studentId} value={student.studentId}>{student.studentName || student.studentEmail || student.studentId}</option>)}
+                        </select>
+                    </label>
+                </div>
+
+                <label className="task-progress-panel__field task-progress-panel__field--full">
                     Description
-                    <textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} rows={2} style={{ border: "1px solid #cbd5e1", borderRadius: 7, padding: 9 }} />
+                    <textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} rows={1} placeholder="Add task requirements or instructions" />
                 </label>
-                <div style={{ gridColumn: "1 / -1", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                    <span style={{ fontSize: 12, color: "#64748b" }}>
-                        {students.length > 0
-                            ? `${registrationCounts.approved} approved student(s) available. Select members and choose exactly one main assignee.`
-                            : "Task assignment is disabled until at least one student is approved for this Topic."}
-                    </span>
-                    <button type="submit" disabled={saving || !milestones.length || !students.length} style={{ border: 0, borderRadius: 7, padding: "9px 14px", background: "#1d4ed8", color: "#fff", cursor: "pointer" }}>{saving ? "Creating..." : "Create task"}</button>
+
+                <div className="task-progress-panel__form-footer">
+                    <span>Select project members, then choose exactly one main assignee.</span>
+                    <button type="submit" className="task-progress-panel__create-button" disabled={saving || !milestones.length || !students.length}>
+                        {saving ? "Creating..." : "Create task"}
+                    </button>
                 </div>
             </form>
 
