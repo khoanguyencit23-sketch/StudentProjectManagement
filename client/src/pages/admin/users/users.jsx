@@ -1,75 +1,59 @@
-
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
+import { adminApi } from "../../../services/api";
 import "./users.css";
-
-const initialUsers = [
-    {
-        id: "STU001",
-        name: "Nguyen Van A",
-        email: "nguyenvana@student.eiu.edu.vn",
-        role: "Student",
-        department: "Computer Science",
-        status: "Active",
-    },
-    {
-        id: "STU002",
-        name: "Pham Thi D",
-        email: "phamthid@student.eiu.edu.vn",
-        role: "Student",
-        department: "Computer Science",
-        status: "Active",
-    },
-    {
-        id: "STU003",
-        name: "Hoang Van G",
-        email: "hoangvang@student.eiu.edu.vn",
-        role: "Student",
-        department: "Electrical Engineering",
-        status: "Inactive",
-    },
-    {
-        id: "LEC001",
-        name: "Nguyen Van B",
-        email: "nguyenvanb@eiu.edu.vn",
-        role: "Lecturer",
-        department: "Computer Science",
-        status: "Active",
-    },
-    {
-        id: "LEC002",
-        name: "Tran Thi C",
-        email: "tranthic@eiu.edu.vn",
-        role: "Lecturer",
-        department: "Electrical Engineering",
-        status: "Active",
-    },
-    {
-        id: "ADM001",
-        name: "Administrator",
-        email: "admin@eiu.edu.vn",
-        role: "Admin",
-        department: "Administration",
-        status: "Active",
-    },
-];
 
 const emptyForm = {
     name: "",
     email: "",
     role: "Student",
     department: "Computer Science",
-    status: "Active",
 };
 
 function AdminUsers() {
-    const [users, setUsers] = useState(initialUsers);
+    const [users, setUsers] = useState([]);
+    const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState("");
     const [roleFilter, setRoleFilter] = useState("All");
-    const [statusFilter, setStatusFilter] = useState("All");
     const [showModal, setShowModal] = useState(false);
     const [editingUser, setEditingUser] = useState(null);
     const [formData, setFormData] = useState(emptyForm);
     const [formError, setFormError] = useState("");
+
+    const loadUsers = async () => {
+        setLoading(true);
+        try {
+            const params = {};
+            if (roleFilter !== "All") params.role = roleFilter;
+            if (search.trim()) params.search = search.trim();
+
+            const res = await adminApi.getUsers(params);
+            const data = res.data?.data || res.data || [];
+            if (Array.isArray(data) && data.length > 0) {
+                setUsers(
+                    data.map((u) => ({
+                        id: u.id,
+                        name: u.fullName,
+                        email: u.email,
+                        role: u.role,
+                        department: u.department || "Computer Science",
+                        status: u.isActive ? "Active" : "Inactive",
+                    }))
+                );
+            } else {
+                setUsers([]);
+            }
+        } catch (err) {
+            console.error("Could not fetch users:", err.message);
+            setUsers([]);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        loadUsers();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [roleFilter]);
 
     const filteredUsers = useMemo(() => {
         return users.filter((user) => {
@@ -78,17 +62,14 @@ function AdminUsers() {
             const matchesSearch =
                 user.name.toLowerCase().includes(keyword) ||
                 user.email.toLowerCase().includes(keyword) ||
-                user.id.toLowerCase().includes(keyword);
+                String(user.id).toLowerCase().includes(keyword);
 
             const matchesRole =
                 roleFilter === "All" || user.role === roleFilter;
 
-            const matchesStatus =
-                statusFilter === "All" || user.status === statusFilter;
-
-            return matchesSearch && matchesRole && matchesStatus;
+            return matchesSearch && matchesRole;
         });
-    }, [users, search, roleFilter, statusFilter]);
+    }, [users, search, roleFilter]);
 
     const totalStudents = users.filter(
         (user) => user.role === "Student"
@@ -106,13 +87,6 @@ function AdminUsers() {
         (user) => user.status === "Active"
     ).length;
 
-    const openAddModal = () => {
-        setEditingUser(null);
-        setFormData(emptyForm);
-        setFormError("");
-        setShowModal(true);
-    };
-
     const openEditModal = (user) => {
         setEditingUser(user);
         setFormData({
@@ -120,7 +94,6 @@ function AdminUsers() {
             email: user.email,
             role: user.role,
             department: user.department,
-            status: user.status,
         });
         setFormError("");
         setShowModal(true);
@@ -142,7 +115,7 @@ function AdminUsers() {
         }));
     };
 
-    const handleSubmit = (event) => {
+    const handleSubmit = async (event) => {
         event.preventDefault();
 
         const name = formData.name.trim();
@@ -153,73 +126,23 @@ function AdminUsers() {
             return;
         }
 
-        const emailExists = users.some(
-            (user) =>
-                user.email.toLowerCase() === email &&
-                user.id !== editingUser?.id
-        );
-
-        if (emailExists) {
-            setFormError("This email is already registered.");
-            return;
+        try {
+            if (editingUser) {
+                await adminApi.updateUser(editingUser.id, {
+                    fullName: name,
+                    email: email,
+                    role: formData.role,
+                    department: formData.department,
+                });
+            } else {
+                return;
+            }
+            await loadUsers();
+            closeModal();
+        } catch (err) {
+            const msg = err.response?.data?.message || err.message || "Failed to save user.";
+            setFormError(msg);
         }
-
-        if (editingUser) {
-            setUsers((previous) =>
-                previous.map((user) =>
-                    user.id === editingUser.id
-                        ? { ...user, ...formData, name, email }
-                        : user
-                )
-            );
-        } else {
-            const prefix =
-                formData.role === "Student"
-                    ? "STU"
-                    : formData.role === "Lecturer"
-                      ? "LEC"
-                      : "ADM";
-
-            const nextNumber =
-                users.filter((user) => user.role === formData.role).length + 1;
-
-            const newUser = {
-                id: `${prefix}${String(nextNumber).padStart(3, "0")}`,
-                ...formData,
-                name,
-                email,
-            };
-
-            setUsers((previous) => [newUser, ...previous]);
-        }
-
-        closeModal();
-    };
-
-    const toggleUserStatus = (userId) => {
-        setUsers((previous) =>
-            previous.map((user) =>
-                user.id === userId
-                    ? {
-                          ...user,
-                          status:
-                              user.status === "Active" ? "Inactive" : "Active",
-                      }
-                    : user
-            )
-        );
-    };
-
-    const deleteUser = (userId) => {
-        const confirmed = window.confirm(
-            "Are you sure you want to delete this user?"
-        );
-
-        if (!confirmed) return;
-
-        setUsers((previous) =>
-            previous.filter((user) => user.id !== userId)
-        );
     };
 
     return (
@@ -227,12 +150,9 @@ function AdminUsers() {
             <div className="au-page-header">
                 <div>
                     <h1>User Management</h1>
-                    <p>Manage student, lecturer and administrator accounts.</p>
+                    <p>View accounts and maintain Academic Staff Affair-approved role assignments. Account approval is managed separately.</p>
                 </div>
 
-                <button className="au-add-button" onClick={openAddModal}>
-                    + Add New User
-                </button>
             </div>
 
             <div className="au-stat-grid">
@@ -255,7 +175,7 @@ function AdminUsers() {
                 <div className="au-stat-card">
                     <span className="au-stat-icon orange">⚙</span>
                     <div>
-                        <p>Total Admins</p>
+                        <p>Total Academic Staff Affairs</p>
                         <h2>{totalAdmins}</h2>
                     </div>
                 </div>
@@ -289,18 +209,7 @@ function AdminUsers() {
                             <option value="All">All Roles</option>
                             <option value="Student">Student</option>
                             <option value="Lecturer">Lecturer</option>
-                            <option value="Admin">Admin</option>
-                        </select>
-
-                        <select
-                            value={statusFilter}
-                            onChange={(event) =>
-                                setStatusFilter(event.target.value)
-                            }
-                        >
-                            <option value="All">All Status</option>
-                            <option value="Active">Active</option>
-                            <option value="Inactive">Inactive</option>
+                            <option value="Admin">Academic Staff Affair</option>
                         </select>
                     </div>
                 </div>
@@ -308,7 +217,7 @@ function AdminUsers() {
                 <div className="au-table-heading">
                     <div>
                         <h2>All Users</h2>
-                        <p>{filteredUsers.length} users found</p>
+                        <p>{loading ? "Loading..." : `${filteredUsers.length} users found`}</p>
                     </div>
                 </div>
 
@@ -345,7 +254,7 @@ function AdminUsers() {
                                         </div>
                                     </td>
 
-                                    <td>{user.id}</td>
+                                    <td>{String(user.id).slice(0, 8)}</td>
 
                                     <td>
                                         <span
@@ -376,29 +285,6 @@ function AdminUsers() {
                                                 ✎
                                             </button>
 
-                                            <button
-                                                className="toggle"
-                                                title={
-                                                    user.status === "Active"
-                                                        ? "Deactivate user"
-                                                        : "Activate user"
-                                                }
-                                                onClick={() =>
-                                                    toggleUserStatus(user.id)
-                                                }
-                                            >
-                                                {user.status === "Active"
-                                                    ? "⊘"
-                                                    : "✓"}
-                                            </button>
-
-                                            <button
-                                                className="delete"
-                                                title="Delete user"
-                                                onClick={() => deleteUser(user.id)}
-                                            >
-                                                ×
-                                            </button>
                                         </div>
                                     </td>
                                 </tr>
@@ -425,12 +311,10 @@ function AdminUsers() {
                         <div className="au-modal-header">
                             <div>
                                 <h2>
-                                    {editingUser ? "Edit User" : "Add New User"}
+                                    Edit User
                                 </h2>
                                 <p>
-                                    {editingUser
-                                        ? "Update the account information."
-                                        : "Enter information to create a new account."}
+Update account details and the Academic Staff Affair-approved role.
                                 </p>
                             </div>
 
@@ -452,6 +336,7 @@ function AdminUsers() {
                                     value={formData.name}
                                     onChange={handleInputChange}
                                     placeholder="Enter full name"
+                                    required
                                 />
                             </div>
 
@@ -463,6 +348,7 @@ function AdminUsers() {
                                     value={formData.email}
                                     onChange={handleInputChange}
                                     placeholder="Enter email address"
+                                    required
                                 />
                             </div>
 
@@ -476,19 +362,7 @@ function AdminUsers() {
                                     >
                                         <option value="Student">Student</option>
                                         <option value="Lecturer">Lecturer</option>
-                                        <option value="Admin">Admin</option>
-                                    </select>
-                                </div>
-
-                                <div className="au-form-group">
-                                    <label>Status</label>
-                                    <select
-                                        name="status"
-                                        value={formData.status}
-                                        onChange={handleInputChange}
-                                    >
-                                        <option value="Active">Active</option>
-                                        <option value="Inactive">Inactive</option>
+                                        <option value="Admin">Academic Staff Affair</option>
                                     </select>
                                 </div>
                             </div>
@@ -529,7 +403,7 @@ function AdminUsers() {
                                 </button>
 
                                 <button type="submit" className="au-save-button">
-                                    {editingUser ? "Save Changes" : "Create User"}
+                                    Save Changes
                                 </button>
                             </div>
                         </form>

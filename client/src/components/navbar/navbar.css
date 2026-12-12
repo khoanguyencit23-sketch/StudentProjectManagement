@@ -179,3 +179,18 @@
     top: 0;
     z-index: 1000;
 }
+.logout-button {
+    color: #34445c;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 10px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.logout-button:hover {
+    color: #b42318;
+    border-color: #f0b4ad;
+    background: #fff7f6;
+}

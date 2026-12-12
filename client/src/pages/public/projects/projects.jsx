@@ -1,62 +1,7 @@
-
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useCallback } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { topicApi } from "../../../services/api";
 import "./projects.css";
-
-const projectData = [
-    {
-        id: 1,
-        number: "01",
-        category: "Artificial Intelligence",
-        title: "AI-based Student Recommendation System",
-        description:
-            "An intelligent system that recommends learning paths and academic resources based on student interests.",
-        lecturer: "Dr. Nguyen Thi B",
-        students: "2-3 Students",
-        deadline: "15/12/2026",
-        department: "Computer Science",
-        status: "Open",
-    },
-    {
-        id: 2,
-        number: "02",
-        category: "Web Development",
-        title: "E-commerce Platform",
-        description:
-            "A modern online shopping platform with product management and secure payment features.",
-        lecturer: "Dr. Tran Van C",
-        students: "3-4 Students",
-        deadline: "20/12/2026",
-        department: "Computer Science",
-        status: "Open",
-    },
-    {
-        id: 3,
-        number: "03",
-        category: "Internet of Things",
-        title: "Smart Home IoT System",
-        description:
-            "An IoT-based solution for monitoring and controlling smart home devices.",
-        lecturer: "Dr. Pham Van K",
-        students: "2-3 Students",
-        deadline: "15/01/2027",
-        department: "Electrical Engineering",
-        status: "Open",
-    },
-    {
-        id: 4,
-        number: "04",
-        category: "Cloud Computing",
-        title: "Cloud-based Learning Management System",
-        description:
-            "A cloud-based platform for managing courses, learning materials and academic activities.",
-        lecturer: "Dr. Le Thi N",
-        students: "3-4 Students",
-        deadline: "20/01/2027",
-        department: "Computer Science",
-        status: "Open",
-    },
-];
 
 function Projects() {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -67,27 +12,70 @@ function Projects() {
 
     const [categoryFilter, setCategoryFilter] = useState("All");
     const [departmentFilter, setDepartmentFilter] = useState("All");
+    const [projects, setProjects] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
 
     // Update search when the URL query changes
     useEffect(() => {
         setSearch(searchParams.get("search") || "");
     }, [searchParams]);
 
-    const categories = [
-        "All",
-        ...new Set(projectData.map((project) => project.category)),
-    ];
+    const loadProjects = useCallback(async () => {
+        setLoading(true);
+        setError("");
+        try {
+            const res = await topicApi.getTopics({ pageSize: 100 });
+            const items = res.data?.data?.items || res.data?.items || res.data || [];
+            if (Array.isArray(items)) {
+                setProjects(
+                    items.map((t, index) => ({
+                        id: t.id,
+                        number: String(index + 1).padStart(2, "0"),
+                        category: t.domain || "General",
+                        title: t.title,
+                        description: t.description || "No description provided.",
+                        lecturer: t.supervisorName || "Supervisor not assigned yet",
+                        students: `${t.currentSlots || 0}/${t.maxSlots || 3} Students`,
+                        deadline: t.createdAt ? new Date(t.createdAt).toLocaleDateString("en-GB") : "Open",
+                        department: t.major || "Computer Science",
+                        status: (t.status === 2 || t.status === 5 || t.status === "Published" || t.status === "OpenForRegistration" || t.status === "Open") ? "Open" : "Closed",
+                    }))
+                );
+            } else {
+                setProjects([]);
+            }
+        } catch (err) {
+            setError(err.response?.data?.message || err.message || "Failed to load projects from server.");
+            setProjects([]);
+        } finally {
+            setLoading(false);
+        }
+    }, []);
 
-    const departments = [
-        "All",
-        ...new Set(projectData.map((project) => project.department)),
-    ];
+    useEffect(() => {
+        loadProjects();
+    }, [loadProjects]);
+
+    const categories = useMemo(() => {
+        return [
+            "All",
+            ...new Set(projects.map((project) => project.category).filter(Boolean)),
+        ];
+    }, [projects]);
+
+    const departments = useMemo(() => {
+        return [
+            "All",
+            ...new Set(projects.map((project) => project.department).filter(Boolean)),
+        ];
+    }, [projects]);
 
     // Filter projects
     const filteredProjects = useMemo(() => {
         const keyword = search.toLowerCase().trim();
 
-        return projectData.filter((project) => {
+        return projects.filter((project) => {
             const matchesSearch =
                 project.title.toLowerCase().includes(keyword) ||
                 project.description.toLowerCase().includes(keyword) ||
@@ -109,7 +97,7 @@ function Projects() {
                 matchesDepartment
             );
         });
-    }, [search, categoryFilter, departmentFilter]);
+    }, [projects, search, categoryFilter, departmentFilter]);
 
     // Clear all filters
     const clearFilters = () => {
@@ -164,11 +152,17 @@ function Projects() {
                     </div>
 
                     <div className="projects-total">
-                        <strong>{filteredProjects.length}</strong>
+                        <strong>{loading ? "..." : filteredProjects.length}</strong>
                         <span>Projects Found</span>
                     </div>
 
                 </div>
+
+                {error && (
+                    <div style={{ padding: "12px 16px", background: "#fee2e2", color: "#b91c1c", borderRadius: "8px", marginBottom: "20px" }}>
+                        {error}
+                    </div>
+                )}
 
                 {/* FILTER PANEL */}
                 <div className="projects-filter-panel">
@@ -228,7 +222,7 @@ function Projects() {
 
                 {/* RESULT INFORMATION */}
                 <div className="projects-result-info">
-                    Showing {filteredProjects.length} of {projectData.length} projects
+                    {loading ? "Loading topics from server..." : `Showing ${filteredProjects.length} of ${projects.length} projects`}
                 </div>
 
                 {/* PROJECT LIST */}
@@ -278,7 +272,7 @@ function Projects() {
 
                             <div className="projects-list-meta">
                                 <span>{project.students}</span>
-                                <span>Deadline: {project.deadline}</span>
+                                <span>Created: {project.deadline}</span>
                             </div>
 
                             <Link
@@ -294,7 +288,7 @@ function Projects() {
                 </div>
 
                 {/* NO RESULTS */}
-                {filteredProjects.length === 0 && (
+                {!loading && filteredProjects.length === 0 && (
                     <div className="projects-empty">
 
                         <span>⌕</span>

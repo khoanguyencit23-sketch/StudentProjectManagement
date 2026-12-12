@@ -1,0 +1,50 @@
+.cp-confirm-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(15, 23, 42, .56);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    animation: cp-confirm-fade-in .16s ease-out;
+}
+.cp-confirm-dialog {
+    width: min(100%, 430px);
+    padding: 28px;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 24px 70px rgba(15, 23, 42, .28);
+    text-align: center;
+    animation: cp-confirm-pop-in .18s ease-out;
+}
+.cp-confirm-icon {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    margin: 0 auto 16px;
+    border-radius: 50%;
+    background: #eef2ff;
+    color: #3949ab;
+    font-size: 25px;
+    font-weight: 800;
+}
+.cp-confirm-icon.is-danger { background: #fff1f2; color: #dc2626; }
+.cp-confirm-dialog h2 { margin: 0 0 10px; color: #172b4d; font-size: 20px; font-weight: 700; }
+.cp-confirm-dialog p { margin: 0; color: #64748b; font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.cp-confirm-actions { display: flex; justify-content: center; gap: 10px; margin-top: 26px; }
+.cp-confirm-actions button { min-width: 112px; padding: 10px 18px; border: 0; border-radius: 8px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; transition: background .15s, transform .15s; }
+.cp-confirm-actions button:active { transform: translateY(1px); }
+.cp-confirm-cancel { background: #f1f5f9; color: #334155; }
+.cp-confirm-cancel:hover { background: #e2e8f0; }
+.cp-confirm-accept { background: #3949ab; color: #fff; }
+.cp-confirm-accept:hover { background: #303f9f; }
+.cp-confirm-accept.is-danger { background: #dc2626; }
+.cp-confirm-accept.is-danger:hover { background: #b91c1c; }
+@keyframes cp-confirm-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cp-confirm-pop-in { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@media (max-width: 480px) { .cp-confirm-dialog { padding: 24px 20px; } .cp-confirm-actions button { min-width: 0; flex: 1; } }

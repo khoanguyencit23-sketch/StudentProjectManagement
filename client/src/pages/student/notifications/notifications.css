@@ -300,3 +300,131 @@
         justify-content: flex-end;
     }
 }
+
+.notifications-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.notification-refresh-btn {
+    padding: 10px 15px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.notification-refresh-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.notification-error {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 18px;
+    padding: 12px 15px;
+    border: 1px solid #fecaca;
+    border-radius: 8px;
+    background: #fef2f2;
+    color: #b91c1c;
+    font-size: 13px;
+}
+
+.notification-error button {
+    border: 0;
+    background: transparent;
+    color: #991b1b;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.notification-content-button {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.notification-content-button:disabled {
+    opacity: 0.65;
+    cursor: wait;
+}
+
+.notification-content-button .notification-title-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+}
+
+.notification-content-button .notification-title-row strong {
+    color: #334155;
+    font-size: 14px;
+}
+
+.notification-message {
+    display: block;
+    margin-top: 8px;
+    color: #64748b;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.notification-content-button .notification-meta {
+    display: flex;
+    gap: 15px;
+    margin-top: 12px;
+}
+
+.notification-content-button .notification-meta span {
+    color: #94a3b8;
+    font-size: 11px;
+}
+
+.notification-icon.group {
+    background: #ede9fe;
+    color: #6d28d9;
+}
+
+.notification-icon.topic {
+    background: #dbeafe;
+    color: #1d4ed8;
+}
+
+.notification-icon.milestone {
+    background: #fef3c7;
+    color: #b45309;
+}
+
+.notification-icon.defense {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+@media (max-width: 600px) {
+    .notifications-header-actions {
+        width: 100%;
+    }
+
+    .notifications-header-actions button {
+        flex: 1;
+    }
+
+    .notification-error {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}

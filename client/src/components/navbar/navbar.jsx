@@ -1,11 +1,43 @@
 
 import { Menu, Search, X } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { authApi } from "../../services/api";
 import "./navbar.css";
 
 function Navbar() {
+    const navigate = useNavigate();
     const [isMenuOpen, setIsMenuOpen] = useState(false);
+    const [currentUser, setCurrentUser] = useState(() => {
+        try {
+            return JSON.parse(localStorage.getItem("user") || "null");
+        } catch {
+            return null;
+        }
+    });
+
+    const accountPath = (() => {
+        const role = (currentUser?.role || "").toLowerCase();
+        if (role === "admin") return "/admin/dashboard";
+        if (role === "lecturer") return "/lecturer/dashboard";
+        if (role === "student") return "/student/dashboard";
+        if (role === "pending" || role === "rejected") return "/account/status";
+        return "/";
+    })();
+
+    const handleLogout = async () => {
+        try {
+            if (localStorage.getItem("accessToken")) await authApi.logout();
+        } catch (error) {
+            console.warn("Server logout failed; clearing local session.", error);
+        } finally {
+            localStorage.removeItem("accessToken");
+            localStorage.removeItem("refreshToken");
+            localStorage.removeItem("user");
+            setCurrentUser(null);
+            navigate("/", { replace: true });
+        }
+    };
 
     const navLinks = [
         { name: "Home", path: "/" },
@@ -45,13 +77,23 @@ function Navbar() {
                         <Search size={19} />
                     </button>
 
-                    <Link to="/login" className="login-button">
-                        Login
-                    </Link>
-
-                    <Link to="/register" className="signup-button">
-                        Sign Up
-                    </Link>
+                    {currentUser ? (
+                        <>
+                            <Link to="/account/password" className="login-button">Password</Link>
+                            <Link to={accountPath} className="login-button">
+                                {["pending", "rejected"].includes((currentUser.role || "").toLowerCase())
+                                    ? "Account status" : "My Account"}
+                            </Link>
+                            <button type="button" className="logout-button" onClick={handleLogout}>
+                                Logout
+                            </button>
+                        </>
+                    ) : (
+                        <>
+                            <Link to="/login" className="login-button">Login</Link>
+                            <Link to="/register" className="signup-button">Sign Up</Link>
+                        </>
+                    )}
                 </div>
 
                 <button

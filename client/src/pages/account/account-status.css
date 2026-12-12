@@ -1,0 +1,19 @@
+.account-status-page{min-height:65vh;display:flex;align-items:center;justify-content:center;padding:48px 20px;background:#f5f8fc}
+.account-status-card{width:100%;max-width:640px;padding:38px;border:1px solid #e2e8f0;border-radius:14px;background:#fff;box-shadow:0 12px 35px rgba(15,42,75,.07)}
+.account-status-icon{width:48px;height:48px;display:grid;place-items:center;border-radius:50%;font-size:24px;font-weight:700}
+.account-status-icon.pending{color:#8a5b08;background:#fff4d7}.account-status-icon.rejected{color:#b42318;background:#feeceb}
+.account-status-eyebrow{margin:22px 0 8px;color:#64748b;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.account-status-card h1{margin:0 0 12px;color:#15345a;font-size:clamp(23px,4vw,30px)}
+.account-status-description{color:#64748b;line-height:1.65}
+.account-status-details{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:26px 0;padding:20px;border-radius:9px;background:#f8fafc}
+.account-status-details div{display:flex;flex-direction:column;gap:5px;min-width:0}
+.account-status-details span{color:#64748b;font-size:12px}.account-status-details strong{overflow-wrap:anywhere;color:#1e293b;font-size:14px}
+.status-pending{color:#9a6700!important}.status-rejected{color:#b42318!important}
+.account-status-note{color:#64748b;font-size:13px}
+.account-status-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
+.account-status-actions a,.account-status-actions button{min-height:42px;display:inline-flex;align-items:center;justify-content:center;padding:0 17px;border-radius:6px;font-size:13px;font-weight:600;text-decoration:none;cursor:pointer}
+.account-status-secondary{border:1px solid #cbd5e1;color:#334155;background:#fff}
+.account-status-actions button{border:0;color:#fff;background:#1769aa}
+@media(max-width:520px){.account-status-card{padding:25px 20px}.account-status-details{grid-template-columns:1fr}}
+
+.account-status-rejection{padding:14px;border-left:3px solid #b42318;background:#fff5f4}.account-status-rejection p{margin:7px 0 0;color:#b42318;font-size:13px}.account-status-resubmit{display:grid;gap:8px;margin:18px 0}.account-status-resubmit label{font-size:13px;font-weight:600;color:#334155}.account-status-resubmit input{height:40px;padding:0 10px;border:1px solid #cbd5e1;border-radius:6px}.account-status-resubmit button{height:42px;border:0;border-radius:6px;background:#1769aa;color:white;font-weight:600;cursor:pointer}.account-status-resubmit button:disabled{opacity:.6}

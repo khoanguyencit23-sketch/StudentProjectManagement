@@ -1,0 +1,72 @@
+name: Build and Test
+
+on:
+  push:
+    branches:
+      - feature/account-auth-foundation
+      - integration/cpms-six-modules-20261120
+  pull_request:
+    branches:
+      - feature/account-auth-foundation
+      - integration/cpms-six-modules-20261120
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_PID: Developer
+          MSSQL_SA_PASSWORD: "SqlServer_CI#2026"
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P 'SqlServer_CI#2026' -Q 'SELECT 1' || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 30
+          --health-start-period 30s
+    env:
+      ConnectionStrings__DefaultConnection: "Server=localhost,1433;Database=StudentProjectManagementCi;User Id=sa;Password=SqlServer_CI#2026;Encrypt=False;TrustServerCertificate=True;Connect Timeout=30"
+      Jwt__SecretKey: "CI_ONLY_JWT_SECRET_KEY_VALUE_AT_LEAST_32_UTF8_BYTES"
+      Otp__HashKey: "CI_ONLY_OTP_HMAC_KEY_VALUE_AT_LEAST_32_UTF8_BYTES"
+      Database__ApplyMigrationsOnStartup: "true"
+      ASPNETCORE_ENVIRONMENT: Development
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Restore
+        run: dotnet restore StudentProjectManagement.sln
+      - name: Build
+        run: dotnet build StudentProjectManagement.sln --configuration Release --no-restore
+      - name: Install EF Core CLI
+        run: |
+          dotnet tool install --global dotnet-ef --version 8.0.32
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+      - name: Apply EF Core migrations to SQL Server
+        run: dotnet ef database update --project src/StudentProjectManagement --startup-project src/StudentProjectManagement
+      - name: Unit tests
+        run: dotnet test StudentProjectManagement.sln --configuration Release --no-build --logger "trx;LogFileName=unit-tests.trx"
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - name: Install dependencies
+        working-directory: client
+        run: npm ci
+      - name: Lint
+        working-directory: client
+        run: npm run lint
+      - name: Production build
+        working-directory: client
+        run: npm run build

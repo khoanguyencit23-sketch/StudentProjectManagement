@@ -1,21 +1,18 @@
-## Visual Studio / .NET
-.vs/
-**/bin/
-**/obj/
+﻿# Dependencies & Build
+node_modules/
+client/node_modules/
+client/dist/
+bin/
+obj/
 *.user
 *.suo
-*.cache
 
-## Local configuration / secrets
+# IDE & Logs
+.vs/
+.vscode/
+*.log
+
+# Local environment files and secrets
 .env
 .env.*
-!*.example
-appsettings.Local.json
-
-## IDEs
-.idea/
-.vscode/
-
-## OS
-.DS_Store
-Thumbs.db
+!.env.example

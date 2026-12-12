@@ -44,24 +44,33 @@
     color: #1d4ed8;
 }
 
+.application-table-card,
 .applications-content {
     background: white;
     border: 1px solid #e2e8f0;
     border-radius: 12px;
     padding: 24px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 
+.application-toolbar,
 .applications-toolbar {
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 16px;
     flex-wrap: wrap;
-    margin-bottom: 24px;
+    margin-bottom: 20px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid #edf1f6;
 }
 
+.application-toolbar h2,
 .applications-toolbar h2 {
-    font-size: 19px;
+    font-size: 17px;
+    font-weight: 700;
+    color: #172554;
+    margin: 0;
 }
 
 .application-filters {
@@ -74,15 +83,89 @@
     border: 1px solid #e2e8f0;
     background: white;
     color: #64748b;
-    padding: 9px 15px;
-    border-radius: 7px;
+    padding: 8px 14px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 500;
     cursor: pointer;
+    transition: 0.2s;
+}
+
+.application-filters button:hover {
+    background: #f8fafc;
+    border-color: #cbd5e1;
 }
 
 .application-filters button.active {
-    background: #1d4ed8;
-    border-color: #1d4ed8;
+    background: #2563eb;
+    border-color: #2563eb;
     color: white;
+    font-weight: 600;
+}
+
+.application-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.application-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+.application-table th {
+    padding: 12px 14px;
+    background: #f8fafc;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border-bottom: 1px solid #edf1f6;
+    white-space: nowrap;
+}
+
+.application-table td {
+    padding: 14px 14px;
+    border-bottom: 1px solid #edf1f6;
+    color: #475569;
+    font-size: 13px;
+}
+
+.application-table tbody tr:hover {
+    background: #fbfdff;
+}
+
+.application-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.status-pill {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.status-pill.pending {
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fde68a;
+}
+
+.status-pill.approved {
+    background: #dcfce7;
+    color: #15803d;
+    border: 1px solid #bbf7d0;
+}
+
+.status-pill.rejected {
+    background: #fee2e2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
 }
 
 .applications-list {

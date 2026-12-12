@@ -33,7 +33,8 @@
     font-size: 12px;
 }
 
-.ad-stat-grid {
+.ad-stat-grid,
+.ad-stats-grid {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 17px;
@@ -42,12 +43,183 @@
 
 .ad-stat-card {
     display: flex;
-    align-items: center;
-    gap: 15px;
+    flex-direction: column;
     padding: 20px;
     border: 1px solid #e8edf4;
     border-radius: 11px;
     background: #fff;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.ad-stat-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    margin-bottom: 14px;
+}
+
+.ad-stat-change {
+    font-size: 11px;
+    font-weight: 600;
+    color: #16a34a;
+    background: #dcfce7;
+    padding: 3px 8px;
+    border-radius: 12px;
+}
+
+.ad-stat-card h3 {
+    margin: 0 0 6px 0;
+    color: #172554;
+    font-size: 24px;
+    font-weight: 700;
+}
+
+.ad-stat-card p {
+    margin: 0;
+    color: #64748b;
+    font-size: 13px;
+}
+
+.ad-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 18px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid #edf1f6;
+}
+
+.ad-card-header h2 {
+    margin: 0 0 4px;
+    color: #172554;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.ad-card-header p {
+    margin: 0;
+    color: #64748b;
+    font-size: 12px;
+}
+
+.ad-card-header button {
+    border: 1px solid #bfdbfe;
+    background: #eff6ff;
+    color: #2563eb;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+}
+
+.ad-card-header button:hover {
+    background: #dbeafe;
+    color: #1d4ed8;
+}
+
+.ad-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.ad-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+.ad-table th {
+    padding: 10px 14px;
+    background: #f8fafc;
+    color: #64748b;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border-bottom: 1px solid #edf1f6;
+    white-space: nowrap;
+}
+
+.ad-table td {
+    padding: 13px 14px;
+    border-bottom: 1px solid #edf1f6;
+    color: #475569;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.ad-table tbody tr:hover {
+    background: #fbfdff;
+}
+
+.ad-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.ad-progress-bar {
+    height: 6px;
+    background: #e2e8f0;
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.ad-progress-bar > div {
+    height: 100%;
+    background: #2563eb;
+    border-radius: 10px;
+}
+
+.ad-status-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.ad-status-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 16px;
+    border: 1px solid #edf1f6;
+    border-radius: 8px;
+    background: #f8fafc;
+    transition: all 0.2s;
+}
+
+.ad-status-item:hover {
+    background: #f1f5f9;
+    border-color: #e2e8f0;
+}
+
+.ad-status-label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #334155;
+}
+
+.ad-status-label span:first-child {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    display: inline-block;
+}
+
+.ad-status-item strong {
+    font-size: 15px;
+    font-weight: 700;
+    color: #172554;
+    background: white;
+    padding: 3px 12px;
+    border-radius: 20px;
+    border: 1px solid #e2e8f0;
 }
 
 .ad-stat-icon {
